@@ -123,21 +123,29 @@
       });
     }
 
-    function renderQRBlock(type, title) {
-      const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
-      return `
-        <div class="border-t pt-5 mt-6 text-center">
-          <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
-          <img src="${getQR(type)}" alt="${title}" class="w-48 h-48 mx-auto border rounded-xl shadow bg-white p-2 object-contain">
-          <div class="mt-3 flex flex-col items-center gap-1.5">
-            <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
-            <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">
-              Copy UPI ID
-            </button>
-          </div>
+  function renderQRBlock(type, title) {
+  const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
+  const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
+
+  return `
+    <div class="border-t pt-5 mt-6 text-center">
+      <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
+      <img src="${getQR(type)}" alt="${title}" class="w-48 h-48 mx-auto border rounded-xl shadow bg-white p-2 object-contain">
+      <div class="mt-3 flex flex-col items-center gap-2">
+        <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
+        <div class="flex flex-wrap justify-center gap-2 mt-1">
+          <a href="${upiLink}" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-bold shadow inline-flex items-center gap-1.5">
+            <span>Pay Online</span>
+          </a>
+          <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+            Copy UPI ID
+          </button>
         </div>
-      `;
-    }
+        <p class="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Paytm വഴി നേരിട്ട് പണമയക്കാം (മൊബൈലിൽ)</p>
+      </div>
+    </div>
+  `;
+}
 
     let DB = { members: [], varisankhya: { years: [], rows: [] }, income: [], expense: [], heads: [], tharliya: [], reliefCell: [], collection1: [], collection2: [], blood: [], settings: {} };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
