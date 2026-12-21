@@ -1252,6 +1252,7 @@
       const isDisplayed = (r) => String(r.Display).toLowerCase() === "display";
 
       if (SESSION.role !== "Admin") {
+        const vis = getMemberPageVisibility();
         const displayRows = rows.filter(isDisplayed);
         const displayTot = displayRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
@@ -1272,7 +1273,9 @@
                 </tr>`).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
               </tbody>
             </table>
-          </div>`;
+          </div>
+          ${vis.qr_varisankhya ? renderQRBlock('varisankhya', `${title} — പണമയക്കാൻ QR Code സ്കാൻ ചെയ്യുക`) : ''}
+        `;
         return;
       }
 
