@@ -100,11 +100,18 @@
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
     let SELECTED_MONTH = new Date().toISOString().slice(0, 7);
 
-    // Helper: Display Head cleanly (shows "Treasurer (Hand)" or "Treasurer (A/c)" directly)
+    // Helper: Display Head cleanly (handles case, whitespace, Cash/Bank, and Treasurer (Hand)/Treasurer (A/c))
     function formatHeadDisplay(r) {
-      if (!r) return "";
-      if (r.Head === "Treasurer" && r.AccountType) return r.AccountType;
-      return r.Head || "Other";
+      if (!r) return "Other";
+      const head = String(r.Head || "").trim();
+      const acc = String(r.AccountType || "").trim();
+
+      if (head.toLowerCase() === "treasurer" && acc) {
+        if (acc.toLowerCase() === "cash") return "Treasurer (Hand)";
+        if (acc.toLowerCase() === "bank") return "Treasurer (A/c)";
+        return acc;
+      }
+      return head || "Other";
     }
 
     // Custom manual ordering storage for Up / Down buttons
@@ -579,10 +586,17 @@
       document.getElementById("incRec").value = r.ReceiptNo || "";
       document.getElementById("incName").value = r.Name;
       document.getElementById("incDesc").value = r.Description || "";
-      document.getElementById("incHead").value = r.Head;
+
+      const isTr = String(r.Head || "").trim().startsWith("Treasurer");
+      document.getElementById("incHead").value = isTr ? "Treasurer" : r.Head;
       document.getElementById("incAmt").value = r.Amount;
       if (r.HouseNo) document.getElementById("incHouse").value = r.HouseNo;
-      if (r.AccountType) document.getElementById("incAcc").value = r.AccountType;
+
+      if (isTr) {
+        const accVal = (r.Head === "Treasurer (Hand)" || r.Head === "Treasurer (A/c)") ? r.Head : r.AccountType;
+        if (accVal) document.getElementById("incAcc").value = accVal;
+      }
+
       toggleIncExtraFields();
       document.getElementById("incSubmitBtn").innerText = "Update Income";
       document.getElementById("incCancelBtn").classList.remove("hidden");
@@ -600,6 +614,11 @@
       e.preventDefault();
       const editId = document.getElementById("incEditId").value;
       const headVal = document.getElementById("incHead").value;
+      const accVal = document.getElementById("incAcc").value;
+
+      // Treasurer സെലക്ട് ചെയ്താൽ Head നേരിട്ട് Treasurer (Hand) അല്ലെങ്കിൽ Treasurer (A/c) എന്ന് സേവ് ആകും
+      const finalHead = (headVal === "Treasurer" && accVal) ? accVal : headVal;
+
       const isVari = isVarisankhyaHead(headVal);
       const houseNo = isVari ? document.getElementById("incHouse").value : "";
       const yrs = isVari
@@ -618,9 +637,9 @@
         receiptNo: document.getElementById("incRec").value.trim(),
         name: document.getElementById("incName").value,
         description: finalDesc,
-        head: headVal,
+        head: finalHead,
         amount: document.getElementById("incAmt").value,
-        accountType: headVal === "Treasurer" ? document.getElementById("incAcc").value : "",
+        accountType: headVal === "Treasurer" ? accVal : "",
         houseNo: houseNo,
         financialYear: yrs
       });
@@ -785,8 +804,8 @@
       const totInc = inc.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const totExp = exp.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
-      const isHand = (r) => r.Head === "Treasurer" && (r.AccountType === "Cash" || r.AccountType === "Treasurer (Hand)");
-      const isBank = (r) => r.Head === "Treasurer" && (r.AccountType === "Bank" || r.AccountType === "Treasurer (A/c)");
+      const isHand = (r) => formatHeadDisplay(r) === "Treasurer (Hand)";
+      const isBank = (r) => formatHeadDisplay(r) === "Treasurer (A/c)";
 
       const trExpHand = DB.expense.filter(isHand);
       const trExpBank = DB.expense.filter(isBank);
