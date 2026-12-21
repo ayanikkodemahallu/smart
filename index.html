@@ -21,7 +21,11 @@
   <!-- AUTH SCREEN -->
   <div id="authScreen" class="max-w-md mx-auto mt-10 p-6 bg-white rounded-2xl shadow-lg">
     <h1 class="text-2xl font-bold text-center text-emerald-700 mb-6">Smart Tharliya - Ayanikkode Mahallu</h1>
-    
+    <div id="installBannerAuth" class="mb-4 text-center">
+      <button type="button" onclick="installPWA()" class="inline-flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm">
+        📲 App Install ചെയ്യുക
+      </button>
+    </div>
     <div class="flex border-b mb-5">
       <button onclick="showAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 font-semibold border-b-2 border-emerald-600 text-emerald-700">Member Login</button>
       <button onclick="showAuthTab('register')" id="tabRegisterBtn" class="flex-1 py-2 font-semibold text-slate-500">Register</button>
@@ -88,7 +92,12 @@
         <h2 class="text-xl font-bold text-emerald-700" id="appTitle">Smart Tharliya - Ayanikkode Mahallu</h2>
         <p class="text-xs text-slate-500" id="userBadge"></p>
       </div>
-      <button onclick="logout()" class="bg-red-500 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">Logout</button>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="installPWA()" id="installAppBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">
+          📲 Install App
+        </button>
+        <button onclick="logout()" class="bg-red-500 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">Logout</button>
+      </div>
     </header>
 
     <nav id="navTabs" class="flex flex-wrap gap-2 mb-5"></nav>
@@ -1762,6 +1771,44 @@
       await loadAllData();
       if (SESSION) initApp();
     })();
+    // PWA INSTALL LOGIC
+    let deferredPrompt = null;
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      const b1 = document.getElementById("installBannerAuth");
+      const b2 = document.getElementById("installAppBtn");
+      if (b1) b1.classList.add("hidden");
+      if (b2) b2.classList.add("hidden");
+    });
+
+    async function installPWA() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === "accepted") {
+          deferredPrompt = null;
+        }
+      } else {
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (isIOS) {
+          alert("iPhone-ൽ ഇൻസ്റ്റാൾ ചെയ്യാൻ:\n1. Safari ബ്രൗസറിലെ Share ബട്ടൺ (↑) അമർത്തുക.\n2. 'Add to Home Screen' തിരഞ്ഞെടുക്കുക.");
+        } else {
+          alert("ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ ബ്രൗസറിലെ ത്രീ-ഡോട്ട് (⋮) മെനുവിൽ നിന്ന് 'Install app' അല്ലെങ്കിൽ 'Add to Home screen' തിരഞ്ഞെടുക്കുക.");
+        }
+      }
+    }
   </script>
 
   <!-- RECEIPT POSTER MODAL -->
