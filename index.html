@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tharliya - Ayanikkode Mahallu</title>
+  <title>Smart Tharliya - Ayanikkode Mahallu</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -20,7 +20,7 @@
 
   <!-- AUTH SCREEN -->
   <div id="authScreen" class="max-w-md mx-auto mt-10 p-6 bg-white rounded-2xl shadow-lg">
-    <h1 class="text-2xl font-bold text-center text-emerald-700 mb-6">Tharliya - Ayanikkode Mahallu</h1>
+    <h1 class="text-2xl font-bold text-center text-emerald-700 mb-6">Smart Tharliya - Ayanikkode Mahallu</h1>
     
     <div class="flex border-b mb-5">
       <button onclick="showAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 font-semibold border-b-2 border-emerald-600 text-emerald-700">Member Login</button>
@@ -55,6 +55,8 @@
           <option value="മകൻ">മകൻ</option>
           <option value="മകൾ">മകൾ</option>
           <option value="മകന്റെ ഭാര്യ">മകന്റെ ഭാര്യ</option>
+          <option value="ഭാര്യ">സഹോദരൻ</option>
+          <option value="ഭാര്യ">സഹോദരി</option>
           <option value="പേരമകൻ">പേരമകൻ</option>
           <option value="പേരമകൾ">പേരമകൾ</option>
         </select>
@@ -83,7 +85,7 @@
   <div id="mainApp" class="hidden max-w-6xl mx-auto p-4">
     <header class="bg-white p-4 rounded-xl shadow flex flex-wrap justify-between items-center mb-4 gap-3">
       <div>
-        <h2 class="text-xl font-bold text-emerald-700" id="appTitle">Tharliya - Ayanikkode Mahallu</h2>
+        <h2 class="text-xl font-bold text-emerald-700" id="appTitle">Smart Tharliya - Ayanikkode Mahallu</h2>
         <p class="text-xs text-slate-500" id="userBadge"></p>
       </div>
       <button onclick="logout()" class="bg-red-500 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">Logout</button>
@@ -96,7 +98,7 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwW8W6AYkfvpPMj63GgoO5gO7MYr0v9JoDPp5_HZdiwPizjg1piBVW3-BowD0kFWNA-Ng/exec";
 
-    // Permanent UPI QR Codes (Automatic Generation)
+    // 1. Permanent UPI QR Codes (Automatic Generation)
     const UPI_CONFIG = {
       varisankhya: {
     id: "cmmishab@oksbi", // വരിസംഖ്യ UPI ID ഇവിടെ നൽകുക
@@ -107,6 +109,31 @@
     name: "Tharliya Relief Cell"
       }
     };
+
+    // 2. Forms Links (Google Form ലിങ്കും PDF ലിങ്കും ഇവിടെ ചേർക്കുക)
+    const FORMS_LIST = [
+      {
+        title: "Mahallu Admission Form",
+        description: "മഹല്ലിൽ പുതിയ അംഗത്വത്തിനുള്ള അപേക്ഷാ ഫോം",
+        url: "https://forms.gle/YOUR_FORM_LINK_1",
+        pdfUrl: "https://drive.google.com/uc?export=download&id=YOUR_PDF_FILE_ID_1",
+        icon: "📝"
+      },
+      {
+        title: "Nikah NOC / Marriage Form",
+        description: "വിവാഹം സംബന്ധിച്ച അപേക്ഷ / NOC ഫോം",
+        url: "https://forms.gle/YOUR_FORM_LINK_2",
+        pdfUrl: "https://drive.google.com/uc?export=download&id=YOUR_PDF_FILE_ID_2",
+        icon: "📄"
+      },
+      {
+        title: "Madrasa Admission Form",
+        description: "മദ്രസ പ്രവേശനത്തിനുള്ള അപേക്ഷാ ഫോം",
+        url: "https://forms.gle/YOUR_FORM_LINK_3",
+        pdfUrl: "",
+        icon: "🎓"
+      }
+    ];
 
     function getQR(type) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
@@ -123,29 +150,28 @@
       });
     }
 
-  function renderQRBlock(type, title) {
-  const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
-  const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
-
-  return `
-    <div class="border-t pt-5 mt-6 text-center">
-      <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
-      <img src="${getQR(type)}" alt="${title}" class="w-48 h-48 mx-auto border rounded-xl shadow bg-white p-2 object-contain">
-      <div class="mt-3 flex flex-col items-center gap-2">
-        <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
-        <div class="flex flex-wrap justify-center gap-2 mt-1">
-          <a href="${upiLink}" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-bold shadow inline-flex items-center gap-1.5">
-            <span>Pay Online</span>
-          </a>
-          <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-            Copy UPI ID
-          </button>
+    function renderQRBlock(type, title) {
+      const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
+      return `
+        <div class="border-t pt-5 mt-6 text-center">
+          <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
+          <img src="${getQR(type)}" alt="${title}" class="w-48 h-48 mx-auto border rounded-xl shadow bg-white p-2 object-contain">
+          <div class="mt-3 flex flex-col items-center gap-2">
+            <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
+            <div class="flex flex-wrap justify-center gap-2 mt-1">
+              <a href="${upiLink}" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-bold shadow inline-flex items-center gap-1.5">
+                <span>Pay Online</span>
+              </a>
+              <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                Copy UPI ID
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Paytm വഴി നേരിട്ട് പണമയക്കാം (മൊബൈലിൽ)</p>
+          </div>
         </div>
-        <p class="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Paytm വഴി നേരിട്ട് പണമയക്കാം (മൊബൈലിൽ)</p>
-      </div>
-    </div>
-  `;
-}
+      `;
+    }
 
     let DB = { members: [], varisankhya: { years: [], rows: [] }, income: [], expense: [], heads: [], tharliya: [], reliefCell: [], collection1: [], collection2: [], blood: [], settings: {} };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
@@ -226,6 +252,7 @@
       collection1: true,
       collection2: true,
       blood: true,
+      forms: true,
       qr_varisankhya: true,
       qr_tharliya: true
     };
@@ -366,14 +393,16 @@
             { id: "collection1", label: "7. കളക്ഷൻ 1" },
             { id: "collection2", label: "8. കളക്ഷൻ 2" },
             { id: "blood", label: "9. Blood Details" },
-            { id: "settings", label: "10. Settings" }
+            { id: "forms", label: "10. Forms" },
+            { id: "settings", label: "11. Settings" }
           ]
         : [
             ...(vis.mem_varisankhya ? [{ id: "mem_varisankhya", label: "വരിസംഖ്യ" }] : []),
             ...(vis.relief ? [{ id: "relief", label: "തർളിയ റിലീഫ് സെൽ" }] : []),
             ...(vis.collection1 ? [{ id: "collection1", label: "കളക്ഷൻ 1" }] : []),
             ...(vis.collection2 ? [{ id: "collection2", label: "കളക്ഷൻ 2" }] : []),
-            ...(vis.blood ? [{ id: "blood", label: "Blood Details" }] : [])
+            ...(vis.blood ? [{ id: "blood", label: "Blood Details" }] : []),
+            ...(vis.forms ? [{ id: "forms", label: "Forms" }] : [])
           ];
 
       tabs.forEach((t, idx) => {
@@ -404,10 +433,44 @@
       if (id === "collection1") return renderCollectionPage(box, 1);
       if (id === "collection2") return renderCollectionPage(box, 2);
       if (id === "blood") return renderBloodPage(box);
+      if (id === "forms") return renderFormsPage(box);
       if (id === "settings") return renderSettingsPage(box);
     }
 
-    // 10. SETTINGS PAGE
+    // 10. FORMS PAGE (Google Form + PDF Download)
+    function renderFormsPage(box) {
+      box.innerHTML = `
+        <h3 class="text-lg font-bold mb-2">Forms (അപേക്ഷാ ഫോമുകൾ)</h3>
+        <p class="text-sm text-slate-500 mb-5">ആവശ്യമുള്ള ഫോം ഓൺലൈനായി പൂരിപ്പിക്കുകയോ PDF ആയി ഡൗൺലോഡ് ചെയ്യുകയോ ചെയ്യാം.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${FORMS_LIST.map(f => `
+            <div class="p-4 border rounded-xl bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 transition flex flex-col justify-between shadow-sm">
+              <div>
+                <div class="text-3xl mb-2">${f.icon || '📄'}</div>
+                <h4 class="font-bold text-emerald-800 text-base mb-1">${f.title}</h4>
+                <p class="text-xs text-slate-600 mb-4">${f.description || ''}</p>
+              </div>
+              <div class="flex flex-col gap-2">
+                ${f.url ? `
+                  <a href="${f.url}" target="_blank" rel="noopener noreferrer"
+                     class="inline-block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-semibold">
+                    Open Form
+                  </a>
+                ` : ''}
+                ${f.pdfUrl ? `
+                  <a href="${f.pdfUrl}" target="_blank" rel="noopener noreferrer" download
+                     class="inline-block text-center w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-semibold">
+                    Download PDF
+                  </a>
+                ` : ''}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    // 11. SETTINGS PAGE
     function renderSettingsPage(box) {
       const vis = getMemberPageVisibility();
       const items = [
@@ -416,7 +479,8 @@
         { key: "collection1", label: "കളക്ഷൻ 1 (Collection 1)" },
         { key: "collection2", label: "കളക്ഷൻ 2 (Collection 2)" },
         { key: "blood", label: "Blood Details" },
-        { key: "qr_varisankhya", label: "വരിസംഖ്യ QR Code (Member Login)" },
+        { key: "forms", label: "Forms (അപേക്ഷാ ഫോമുകൾ)" },
+        { key: "qr_varisankhya", label: "വരിസംഖ്യ / കളക്ഷൻ QR Code (Member Login)" },
         { key: "qr_tharliya", label: "തർളിയ റിലീഫ് സെൽ QR Code (Member Login)" }
       ];
       box.innerHTML = `
@@ -489,7 +553,7 @@
       reader.readAsText(file);
     }
 
-    // Member Varisankhya (With QR Code & Copy UPI ID)
+    // Member Varisankhya
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
@@ -1007,7 +1071,7 @@
         </div>`;
     }
 
-    // 5. THARLIYA ACCOUNT (Date-wise Sorted + QR Code)
+    // 5. THARLIYA ACCOUNT
     function renderTharliyaPage(box) {
       const sortByDate = (a, b) => String(a.Date || "").localeCompare(String(b.Date || ""));
       const incRows = DB.tharliya.filter(r => r.Type !== "Expense").sort(sortByDate);
@@ -1216,7 +1280,7 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL (With QR Code & Copy UPI ID)
+    // 6. RELIEF CELL
     function renderReliefCellPage(box) {
       const vis = getMemberPageVisibility();
       const displayed = DB.tharliya.filter(r => r.Type !== "Expense" && String(r.Display).toLowerCase() === "display");
@@ -1628,14 +1692,14 @@
       backgroundImage: "",
       backgroundColor: "linear-gradient(135deg, #065f46 0%, #047857 55%, #0f766e 100%)",
       fields: {
-        title:       { top: "10%", left: "50%", fontSize: "22px", color: "#fef08a", fontWeight: "700", align: "center", text: "രസീത് / RECEIPT" },
+        title:       { top: "10%", left: "50%", fontSize: "22px", color: "#fef08a", fontWeight: "700", align: "center", text: "താൽകാലിക രസീത് / TEMPORARY RECEIPT" },
         receiptNo:   { top: "24%", left: "10%", fontSize: "14px", color: "#ffffff", fontWeight: "600", align: "left" },
-        date:        { top: "24%", left: "90%", fontSize: "14px", color: "#ffffff", fontWeight: "600", align: "right" },
+        date:        { top: "27%", left: "90%", fontSize: "14px", color: "#ffffff", fontWeight: "600", align: "right" },
         name:        { top: "38%", left: "50%", fontSize: "22px", color: "#ffffff", fontWeight: "700", align: "center" },
         description: { top: "48%", left: "50%", fontSize: "15px", color: "#d1fae5", fontWeight: "400", align: "center" },
         head:        { top: "58%", left: "50%", fontSize: "16px", color: "#fde68a", fontWeight: "600", align: "center" },
         amount:      { top: "70%", left: "50%", fontSize: "34px", color: "#4ade80", fontWeight: "700", align: "center" },
-        footer:      { top: "88%", left: "50%", fontSize: "13px", color: "#e2e8f0", fontWeight: "600", align: "center", text: "നന്ദി • കമ്മിറ്റി കണക്കുകൾ" }
+        footer:      { top: "88%", left: "50%", fontSize: "13px", color: "#e2e8f0", fontWeight: "600", align: "center", text: "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ" }
       }
     };
 
