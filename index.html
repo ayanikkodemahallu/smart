@@ -96,16 +96,57 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwW8W6AYkfvpPMj63GgoO5gO7MYr0v9JoDPp5_HZdiwPizjg1piBVW3-BowD0kFWNA-Ng/exec";
 
-    let DB = { members: [], varisankhya: { years: [], rows: [] }, income: [], expense: [], heads: [], tharliya: [], reliefCell: [], collection1: [], blood: [], settings: {} };
+    // Permanent UPI QR Codes (Automatic Generation)
+    const UPI_CONFIG = {
+      varisankhya: {
+    id: "cmmishab@oksbi", // വരിസംഖ്യ UPI ID ഇവിടെ നൽകുക
+    name: "Tharliya Mahallu"
+  },
+  tharliya: {
+    id: "cmmishab@okicici",    // തർളിയ UPI ID ഇവിടെ നൽകുക
+    name: "Tharliya Relief Cell"
+      }
+    };
+
+    function getQR(type) {
+      const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
+      return `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`;
+    }
+
+    function copyUPI(type) {
+      const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
+      navigator.clipboard.writeText(cfg.id).then(() => {
+        alert(`UPI ID കോപ്പി ചെയ്തു: ${cfg.id}`);
+      }).catch(() => {
+        prompt("ഈ UPI ID കോപ്പി ചെയ്യുക:", cfg.id);
+      });
+    }
+
+    function renderQRBlock(type, title) {
+      const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
+      return `
+        <div class="border-t pt-5 mt-6 text-center">
+          <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
+          <img src="${getQR(type)}" alt="${title}" class="w-48 h-48 mx-auto border rounded-xl shadow bg-white p-2 object-contain">
+          <div class="mt-3 flex flex-col items-center gap-1.5">
+            <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
+            <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">
+              Copy UPI ID
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    let DB = { members: [], varisankhya: { years: [], rows: [] }, income: [], expense: [], heads: [], tharliya: [], reliefCell: [], collection1: [], collection2: [], blood: [], settings: {} };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
     let SELECTED_MONTH = new Date().toISOString().slice(0, 7);
 
-    // Helper: Display Head cleanly (handles case, whitespace, Cash/Bank, and Treasurer (Hand)/Treasurer (A/c))
     function formatHeadDisplay(r) {
       if (!r) return "Other";
       const head = String(r.Head || "").trim();
       const acc = String(r.AccountType || "").trim();
-
       if (head.toLowerCase() === "treasurer" && acc) {
         if (acc.toLowerCase() === "cash") return "Treasurer (Hand)";
         if (acc.toLowerCase() === "bank") return "Treasurer (A/c)";
@@ -114,7 +155,6 @@
       return head || "Other";
     }
 
-    // Custom manual ordering storage for Up / Down buttons
     function getOrderList(type) {
       return JSON.parse(localStorage.getItem(`order_${type}`) || "[]");
     }
@@ -176,7 +216,10 @@
       mem_varisankhya: true,
       relief: true,
       collection1: true,
-      blood: true
+      collection2: true,
+      blood: true,
+      qr_varisankhya: true,
+      qr_tharliya: true
     };
     function getMemberPageVisibility() {
       const saved = JSON.parse(localStorage.getItem("member_page_visibility") || "null");
@@ -212,6 +255,7 @@
       const res = await apiCall({ action: "getAll" });
       if (res && res.success) {
         DB = res;
+        if (!DB.collection2) DB.collection2 = JSON.parse(localStorage.getItem("local_collection2") || "[]");
         populateHouseDropdown();
       }
     }
@@ -241,12 +285,20 @@
 
     async function handleRegister(e) {
       e.preventDefault();
+      const mob = document.getElementById("regMobile").value.trim();
+
+      const alreadyExists = DB.members.some(m => String(m.Mobile).replace(/^'/, "").trim() === mob);
+      if (alreadyExists) {
+        alert("Already Registered this number");
+        return;
+      }
+
       const res = await apiCall({
         action: "registerMember",
         name: document.getElementById("regName").value,
         houseNo: document.getElementById("regHouseNo").value,
         relation: document.getElementById("regRelation").value,
-        mobile: document.getElementById("regMobile").value.trim()
+        mobile: mob
       });
       if (res.success) {
         alert("രജിസ്ട്രേഷൻ വിജയകരമായി! ഇനി Member Login ചെയ്യാം.");
@@ -304,13 +356,15 @@
             { id: "tharliya", label: "5. തർളിയ Account" },
             { id: "relief", label: "6. തർളിയ റിലീഫ് സെൽ" },
             { id: "collection1", label: "7. കളക്ഷൻ 1" },
-            { id: "blood", label: "8. Blood Details" },
-            { id: "settings", label: "9. Settings" }
+            { id: "collection2", label: "8. കളക്ഷൻ 2" },
+            { id: "blood", label: "9. Blood Details" },
+            { id: "settings", label: "10. Settings" }
           ]
         : [
             ...(vis.mem_varisankhya ? [{ id: "mem_varisankhya", label: "വരിസംഖ്യ" }] : []),
             ...(vis.relief ? [{ id: "relief", label: "തർളിയ റിലീഫ് സെൽ" }] : []),
             ...(vis.collection1 ? [{ id: "collection1", label: "കളക്ഷൻ 1" }] : []),
+            ...(vis.collection2 ? [{ id: "collection2", label: "കളക്ഷൻ 2" }] : []),
             ...(vis.blood ? [{ id: "blood", label: "Blood Details" }] : [])
           ];
 
@@ -339,43 +393,102 @@
       if (id === "monthly") return renderMonthlyPage(box);
       if (id === "tharliya") return renderTharliyaPage(box);
       if (id === "relief") return renderReliefCellPage(box);
-      if (id === "collection1") return renderCollection1Page(box);
+      if (id === "collection1") return renderCollectionPage(box, 1);
+      if (id === "collection2") return renderCollectionPage(box, 2);
       if (id === "blood") return renderBloodPage(box);
       if (id === "settings") return renderSettingsPage(box);
     }
 
-    // 9. SETTINGS PAGE
+    // 10. SETTINGS PAGE
     function renderSettingsPage(box) {
       const vis = getMemberPageVisibility();
       const items = [
         { key: "mem_varisankhya", label: "വരിസംഖ്യ (Varisankhya)" },
         { key: "relief", label: "തർളിയ റിലീഫ് സെൽ (Relief Cell)" },
         { key: "collection1", label: "കളക്ഷൻ 1 (Collection 1)" },
-        { key: "blood", label: "Blood Details" }
+        { key: "collection2", label: "കളക്ഷൻ 2 (Collection 2)" },
+        { key: "blood", label: "Blood Details" },
+        { key: "qr_varisankhya", label: "വരിസംഖ്യ QR Code (Member Login)" },
+        { key: "qr_tharliya", label: "തർളിയ റിലീഫ് സെൽ QR Code (Member Login)" }
       ];
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-2">Settings — Member Login Display Control</h3>
-        <p class="text-sm text-slate-500 mb-4">Member Login-ൽ ഏതൊക്കെ പേജുകൾ കാണിക്കണം എന്ന് ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.</p>
-        <div class="space-y-3 max-w-lg">
-          ${items.map(it => `
-            <div class="flex items-center justify-between p-4 border rounded-xl bg-slate-50">
-              <span class="font-semibold">${it.label}</span>
-              <button onclick="setMemberPageVisibility('${it.key}', ${!vis[it.key]})" class="px-4 py-1.5 rounded-lg text-sm font-bold text-white ${vis[it.key] ? 'bg-green-600' : 'bg-red-500'}">
-                ${vis[it.key] ? 'Display (ON)' : 'Hide (OFF)'}
-              </button>
+        <h3 class="text-lg font-bold mb-2">Settings — Admin Controls</h3>
+        
+        <div class="mb-6">
+          <h4 class="font-bold text-slate-700 mb-2">1. Member Login Display Control</h4>
+          <p class="text-sm text-slate-500 mb-3">Member Login-ൽ ഏതൊക്കെ പേജുകളും QR Code-കളും കാണിക്കണം എന്ന് ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.</p>
+          <div class="space-y-2 max-w-lg">
+            ${items.map(it => `
+              <div class="flex items-center justify-between p-3 border rounded-xl bg-slate-50">
+                <span class="font-semibold">${it.label}</span>
+                <button onclick="setMemberPageVisibility('${it.key}', ${!vis[it.key]})" class="px-4 py-1.5 rounded-lg text-sm font-bold text-white ${vis[it.key] ? 'bg-green-600' : 'bg-red-500'}">
+                  ${vis[it.key] ? 'Display (ON)' : 'Hide (OFF)'}
+                </button>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="border-t pt-5">
+          <h4 class="font-bold text-slate-700 mb-2">2. CSV Backup & Restore</h4>
+          <p class="text-sm text-slate-500 mb-3">നിലവിലുള്ള മുഴുവൻ ഡാറ്റയും CSV ഫയലായി ഡൗൺലോഡ് ചെയ്യാനോ, ബാക്കപ്പ് ചെയ്ത CSV അപ്‌ലോഡ് ചെയ്ത് Restore ചെയ്യാനോ ഉപയോഗിക്കാം.</p>
+          <div class="flex flex-wrap gap-3 items-center bg-slate-50 p-4 rounded-xl border max-w-2xl">
+            <button onclick="downloadBackupCSV()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Download Full Backup (CSV)</button>
+            <div class="flex items-center gap-2">
+              <input type="file" id="csvRestoreFile" accept=".csv" class="text-sm border rounded p-1.5 bg-white">
+              <button onclick="restoreBackupCSV()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Restore CSV</button>
             </div>
-          `).join("")}
+          </div>
         </div>
       `;
     }
 
-    // Member Varisankhya
+    function downloadBackupCSV() {
+      const rows = [
+        ["SECTION", "JSON_DATA"],
+        ["DB_BACKUP", JSON.stringify(DB)]
+      ];
+      const csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const link = document.createElement("a");
+      link.setAttribute("href", encodeURI(csvContent));
+      link.setAttribute("download", `Tharliya_Backup_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function restoreBackupCSV() {
+      const fileInput = document.getElementById("csvRestoreFile");
+      const file = fileInput.files[0];
+      if (!file) return alert("Restore ചെയ്യാനുള്ള CSV ഫയൽ ആദ്യം തിരഞ്ഞെടുക്കുക.");
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const text = e.target.result;
+          const lines = text.split("\n");
+          const dataLine = lines.find(l => l.startsWith('"DB_BACKUP"'));
+          if (!dataLine) return alert("ശരിയായ ബാക്കപ്പ് CSV ഫയൽ അല്ല!");
+          const jsonStr = dataLine.split(/,(.+)/)[1].trim().replace(/^"|"$/g, "").replace(/""/g, '"');
+          const parsed = JSON.parse(jsonStr);
+          DB = parsed;
+          if (DB.collection2) localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
+          alert("CSV ഡാറ്റ വിജയകരമായി Restore ചെയ്തു!");
+          renderSettingsPage(document.getElementById("pageContent"));
+        } catch (err) {
+          alert("CSV വായിക്കാൻ കഴിഞ്ഞില്ല: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Member Varisankhya (With QR Code & Copy UPI ID)
     function renderMemberVarisankhya(box) {
+      const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
       const row = DB.varisankhya.rows.find(r => String(r.HouseNo).trim().toLowerCase() === ownHouse);
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-3">നിങ്ങളുടെ വരിസംഖ്യ സ്റ്റാറ്റസ്</h3>
-        <div id="houseResult">
+        <div id="houseResult" class="mb-4">
           ${!row
             ? `<p class="text-red-500">നിങ്ങളുടെ വീട് നമ്പർ (${SESSION.houseNo || '-'}) വരിസംഖ്യ ലിസ്റ്റിൽ കണ്ടെത്തിയില്ല.</p>`
             : `<div class="p-4 border rounded-xl bg-slate-50">
@@ -389,7 +502,8 @@
                 </div>
               </div>`
           }
-        </div>`;
+        </div>
+        ${vis.qr_varisankhya ? renderQRBlock('varisankhya', 'വരിസംഖ്യ അയക്കാൻ QR Code സ്കാൻ ചെയ്യുക') : ''}`;
     }
 
     // Admin Varisankhya
@@ -432,7 +546,6 @@
       if (res.success) { await loadAllData(); filterVariTable(); }
     }
 
-    // Updated Head-wise Summary using formatHeadDisplay
     function getHeadWiseSummary(rows) {
       const map = {};
       rows.forEach(r => {
@@ -615,8 +728,6 @@
       const editId = document.getElementById("incEditId").value;
       const headVal = document.getElementById("incHead").value;
       const accVal = document.getElementById("incAcc").value;
-
-      // Treasurer സെലക്ട് ചെയ്താൽ Head നേരിട്ട് Treasurer (Hand) അല്ലെങ്കിൽ Treasurer (A/c) എന്ന് സേവ് ആകും
       const finalHead = (headVal === "Treasurer" && accVal) ? accVal : headVal;
 
       const isVari = isVarisankhyaHead(headVal);
@@ -842,87 +953,57 @@
 
         <div class="border rounded-xl p-4 bg-red-50/40 mb-5 space-y-4">
           <h4 class="font-bold text-red-800 text-md">Treasurer Expense (Hand & A/c)</h4>
-
           <div>
             <h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Expense</h5>
             <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
               <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>
-                ${buildListRows(trExpHand, "VoucherNo")}
-                <tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trExpHandTot.toFixed(2)}</td></tr>
-              </tbody>
+              <tbody>${buildListRows(trExpHand, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trExpHandTot.toFixed(2)}</td></tr></tbody>
             </table></div>
           </div>
-
           <div>
             <h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Expense</h5>
             <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
               <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>
-                ${buildListRows(trExpBank, "VoucherNo")}
-                <tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trExpBankTot.toFixed(2)}</td></tr>
-              </tbody>
+              <tbody>${buildListRows(trExpBank, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trExpBankTot.toFixed(2)}</td></tr></tbody>
             </table></div>
           </div>
-
-          <div class="bg-red-100 border border-red-200 rounded-lg p-3 text-right font-bold text-red-900">
-            Treasurer Expense Grand Total: ₹${trExpGrand.toFixed(2)}
-          </div>
+          <div class="bg-red-100 border border-red-200 rounded-lg p-3 text-right font-bold text-red-900">Treasurer Expense Grand Total: ₹${trExpGrand.toFixed(2)}</div>
         </div>
 
         <div class="border rounded-xl p-4 bg-emerald-50/40 mb-5 space-y-4">
           <h4 class="font-bold text-emerald-800 text-md">Treasurer Income (Hand & A/c)</h4>
-
           <div>
             <h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Income</h5>
             <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
               <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>
-                ${buildListRows(trIncHand, "ReceiptNo")}
-                <tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trIncHandTot.toFixed(2)}</td></tr>
-              </tbody>
+              <tbody>${buildListRows(trIncHand, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trIncHandTot.toFixed(2)}</td></tr></tbody>
             </table></div>
           </div>
-
           <div>
             <h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Income</h5>
             <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
               <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>
-                ${buildListRows(trIncBank, "ReceiptNo")}
-                <tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trIncBankTot.toFixed(2)}</td></tr>
-              </tbody>
+              <tbody>${buildListRows(trIncBank, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trIncBankTot.toFixed(2)}</td></tr></tbody>
             </table></div>
           </div>
-
-          <div class="bg-emerald-100 border border-emerald-200 rounded-lg p-3 text-right font-bold text-emerald-900">
-            Treasurer Income Grand Total: ₹${trIncGrand.toFixed(2)}
-          </div>
+          <div class="bg-emerald-100 border border-emerald-200 rounded-lg p-3 text-right font-bold text-emerald-900">Treasurer Income Grand Total: ₹${trIncGrand.toFixed(2)}</div>
         </div>
 
         <div class="p-4 border-2 border-blue-300 rounded-xl bg-blue-50">
           <h4 class="font-bold text-blue-900 text-md mb-3">Gross Treasurer Balance (Expense - Income)</h4>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-center">
-            <div class="bg-white border border-blue-200 rounded-lg p-3">
-              <div class="text-xs font-semibold text-slate-600">Treasurer (Hand)</div>
-              <div class="text-xl font-bold text-blue-800">₹${grossHand.toFixed(2)}</div>
-            </div>
-            <div class="bg-white border border-blue-200 rounded-lg p-3">
-              <div class="text-xs font-semibold text-slate-600">Treasurer (A/c)</div>
-              <div class="text-xl font-bold text-blue-800">₹${grossBank.toFixed(2)}</div>
-            </div>
-            <div class="bg-blue-700 text-white rounded-lg p-3">
-              <div class="text-xs font-semibold">Gross Total Balance</div>
-              <div class="text-xl font-bold">₹${grossGrand.toFixed(2)}</div>
-            </div>
+            <div class="bg-white border border-blue-200 rounded-lg p-3"><div class="text-xs font-semibold text-slate-600">Treasurer (Hand)</div><div class="text-xl font-bold text-blue-800">₹${grossHand.toFixed(2)}</div></div>
+            <div class="bg-white border border-blue-200 rounded-lg p-3"><div class="text-xs font-semibold text-slate-600">Treasurer (A/c)</div><div class="text-xl font-bold text-blue-800">₹${grossBank.toFixed(2)}</div></div>
+            <div class="bg-blue-700 text-white rounded-lg p-3"><div class="text-xs font-semibold">Gross Total Balance</div><div class="text-xl font-bold">₹${grossGrand.toFixed(2)}</div></div>
           </div>
         </div>`;
     }
 
-    // 5. THARLIYA ACCOUNT
+    // 5. THARLIYA ACCOUNT (Date-wise Sorted + QR Code)
     function renderTharliyaPage(box) {
-      const incRows = DB.tharliya.filter(r => r.Type !== "Expense");
-      const expRows = DB.tharliya.filter(r => r.Type === "Expense");
+      const sortByDate = (a, b) => String(a.Date || "").localeCompare(String(b.Date || ""));
+      const incRows = DB.tharliya.filter(r => r.Type !== "Expense").sort(sortByDate);
+      const expRows = DB.tharliya.filter(r => r.Type === "Expense").sort(sortByDate);
 
       const paidTot = incRows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const unpaidTot = incRows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
@@ -930,14 +1011,24 @@
       const balance = paidTot - expTot;
 
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-3">തർളിയ Account</h3>
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <h3 class="text-lg font-bold">തർളിയ Account</h3>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2 px-4 flex items-center gap-3">
+            <img src="${getQR('tharliya')}" alt="QR Code" class="w-16 h-16 border rounded bg-white p-1 object-contain">
+            <div>
+              <div class="font-bold text-emerald-800 text-sm">സഹായങ്ങൾ അയക്കുക</div>
+              <div class="text-xs text-slate-500">QR Code സ്കാൻ ചെയ്യുക</div>
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-3 gap-3 mb-6 text-center">
           <div class="p-3 bg-green-100 rounded-xl border border-green-200">Total Paid Amount<br><b class="text-xl text-green-800">₹${paidTot.toFixed(2)}</b></div>
           <div class="p-3 bg-red-100 rounded-xl border border-red-200">Total Expense<br><b class="text-xl text-red-800">₹${expTot.toFixed(2)}</b></div>
           <div class="p-3 bg-blue-100 rounded-xl border border-blue-200">Balance<br><b class="text-xl text-blue-800">₹${balance.toFixed(2)}</b></div>
         </div>
 
-        <h4 class="font-bold text-emerald-700 mb-2">1. തർളിയ വരവുകൾ (Income)</h4>
+        <h4 class="font-bold text-emerald-700 mb-2">1. തർളിയ വരവുകൾ (Income - Date-wise)</h4>
         <form onsubmit="saveTharliyaIncome(event)" class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4 bg-emerald-50 p-3 rounded-xl border border-emerald-200">
           <input type="hidden" id="thIncEditId">
           <input type="date" id="thIncDate" required class="border p-2 rounded bg-white">
@@ -954,15 +1045,7 @@
         <div class="overflow-x-auto mb-8">
           <table class="w-full text-sm border">
             <thead class="bg-slate-100">
-              <tr>
-                <th class="border p-2">Date</th>
-                <th class="border p-2">Rec No</th>
-                <th class="border p-2">Name</th>
-                <th class="border p-2">വിവരണം</th>
-                <th class="border p-2">Amount</th>
-                <th class="border p-2">Status</th>
-                <th class="border p-2">Action</th>
-              </tr>
+              <tr><th class="border p-2">Date</th><th class="border p-2">Rec No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Amount</th><th class="border p-2">Status</th><th class="border p-2">Action</th></tr>
             </thead>
             <tbody>
               ${incRows.length ? incRows.map(r => {
@@ -973,9 +1056,7 @@
                   <td class="border p-2">${r.Name}</td>
                   <td class="border p-2">${r.Description || ""}</td>
                   <td class="border p-2 font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                  <td class="border p-2 text-center">
-                    <button onclick="toggleTharliya('${r.ID}','${r.Status==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${r.Status==='Paid'?'bg-green-600':'bg-red-500'}">${r.Status}</button>
-                  </td>
+                  <td class="border p-2 text-center"><button onclick="toggleTharliya('${r.ID}','${r.Status==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${r.Status==='Paid'?'bg-green-600':'bg-red-500'}">${r.Status}</button></td>
                   <td class="border p-2 whitespace-nowrap">
                     <button onclick="openTharliyaPoster('${r.ID}')" title="WhatsApp Share" class="inline-flex items-center justify-center bg-green-500 hover:bg-green-600 text-white rounded-full w-6 h-6 mr-1.5 align-middle">
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" class="w-3.5 h-3.5 fill-current"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"/></svg>
@@ -986,19 +1067,13 @@
                   </td>
                 </tr>`;
               }).join("") : `<tr><td colspan="7" class="text-center p-4 text-slate-400">വരവ് വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
-              <tr class="bg-green-50 font-bold text-green-800">
-                <td colspan="4" class="border p-2 text-right">Paid Total</td>
-                <td colspan="3" class="border p-2">₹${paidTot.toFixed(2)}</td>
-              </tr>
-              <tr class="bg-red-50 font-bold text-red-800">
-                <td colspan="4" class="border p-2 text-right">Unpaid Total</td>
-                <td colspan="3" class="border p-2">₹${unpaidTot.toFixed(2)}</td>
-              </tr>
+              <tr class="bg-green-50 font-bold text-green-800"><td colspan="4" class="border p-2 text-right">Paid Total</td><td colspan="3" class="border p-2">₹${paidTot.toFixed(2)}</td></tr>
+              <tr class="bg-red-50 font-bold text-red-800"><td colspan="4" class="border p-2 text-right">Unpaid Total</td><td colspan="3" class="border p-2">₹${unpaidTot.toFixed(2)}</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h4 class="font-bold text-red-700 mb-2">2. തർളിയ ചെലവുകൾ (Expense)</h4>
+        <h4 class="font-bold text-red-700 mb-2">2. തർളിയ ചെലവുകൾ (Expense - Date-wise)</h4>
         <form onsubmit="saveTharliyaExpense(event)" class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4 bg-red-50 p-3 rounded-xl border border-red-200">
           <input type="hidden" id="thExpEditId">
           <input type="date" id="thExpDate" required class="border p-2 rounded bg-white">
@@ -1015,14 +1090,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-sm border">
             <thead class="bg-slate-100">
-              <tr>
-                <th class="border p-2">Date</th>
-                <th class="border p-2">Voucher No</th>
-                <th class="border p-2">Name</th>
-                <th class="border p-2">വിവരണം</th>
-                <th class="border p-2">Amount</th>
-                <th class="border p-2">Action</th>
-              </tr>
+              <tr><th class="border p-2">Date</th><th class="border p-2">Voucher No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr>
             </thead>
             <tbody>
               ${expRows.length ? expRows.map(r => `<tr>
@@ -1036,10 +1104,7 @@
                   <button onclick="deleteTharliyaRow('${r.ID}')" class="text-red-600 font-semibold">Delete</button>
                 </td>
               </tr>`).join("") : `<tr><td colspan="6" class="text-center p-4 text-slate-400">ചെലവ് വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
-              <tr class="bg-red-50 font-bold text-red-800">
-                <td colspan="4" class="border p-2 text-right">Total Expense</td>
-                <td colspan="2" class="border p-2">₹${expTot.toFixed(2)}</td>
-              </tr>
+              <tr class="bg-red-50 font-bold text-red-800"><td colspan="4" class="border p-2 text-right">Total Expense</td><td colspan="2" class="border p-2">₹${expTot.toFixed(2)}</td></tr>
             </tbody>
           </table>
         </div>`;
@@ -1129,9 +1194,7 @@
       CURRENT_POSTER_ENTRY = Object.assign({}, r, { Head: "തർളിയ" });
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      box.style.backgroundImage = POSTER_CONFIG.backgroundImage
-        ? `url('${POSTER_CONFIG.backgroundImage}')`
-        : POSTER_CONFIG.backgroundColor;
+      box.style.backgroundImage = POSTER_CONFIG.backgroundImage ? `url('${POSTER_CONFIG.backgroundImage}')` : POSTER_CONFIG.backgroundColor;
 
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "തർളിയ രസീത്"));
@@ -1142,12 +1205,12 @@
       box.appendChild(createPosterField(f.head, `സ്റ്റാറ്റസ്: ${r.Status || 'Unpaid'}`));
       box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി • കമ്മിറ്റി കണക്കുകൾ"));
-
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL (Shows ONLY entries marked "Display" in തർളിയ Account)
+    // 6. RELIEF CELL (With QR Code & Copy UPI ID)
     function renderReliefCellPage(box) {
+      const vis = getMemberPageVisibility();
       const displayed = DB.tharliya.filter(r => r.Type !== "Expense" && String(r.Display).toLowerCase() === "display");
       const totAmt = displayed.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
@@ -1159,31 +1222,25 @@
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm border">
-            <thead class="bg-slate-100">
-              <tr>
-                <th class="border p-2 text-left">തീയതി</th>
-                <th class="border p-2 text-left">പേര്</th>
-                <th class="border p-2 text-left">വിവരണം</th>
-                <th class="border p-2 text-right">തുക</th>
-              </tr>
-            </thead>
+            <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
             <tbody>
-              ${displayed.length ? displayed.map(r => `
-                <tr>
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                  <td class="border p-2">${r.Name}</td>
-                  <td class="border p-2">${r.Description || ""}</td>
-                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                </tr>
-              `).join("") : `<tr><td colspan="4" class="text-center p-4 text-slate-400">Display ചെയ്യപ്പെട്ട വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
+              ${displayed.length ? displayed.map(r => `<tr>
+                <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                <td class="border p-2">${r.Name}</td>
+                <td class="border p-2">${r.Description || ""}</td>
+                <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+              </tr>`).join("") : `<tr><td colspan="4" class="text-center p-4 text-slate-400">Display ചെയ്യപ്പെട്ട വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
             </tbody>
           </table>
-        </div>`;
+        </div>
+        ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7. COLLECTION 1 PAGE
-    function renderCollection1Page(box) {
-      const rows = DB.collection1 || [];
+    // 7 & 8. UNIFIED COLLECTION 1 & COLLECTION 2 PAGE
+    function renderCollectionPage(box, num) {
+      const key = num === 1 ? "collection1" : "collection2";
+      const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
+      const rows = DB[key] || [];
       const isDisplayed = (r) => String(r.Display).toLowerCase() === "display";
 
       if (SESSION.role !== "Admin") {
@@ -1191,28 +1248,20 @@
         const displayTot = displayRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
         box.innerHTML = `
-          <h3 class="text-lg font-bold mb-3">കളക്ഷൻ 1</h3>
+          <h3 class="text-lg font-bold mb-3">${title}</h3>
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 text-center">
             <div class="text-sm text-emerald-700 font-semibold">Total</div>
             <div class="text-3xl font-bold text-emerald-800">₹${displayTot.toFixed(2)}</div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm border">
-              <thead class="bg-slate-100">
-                <tr>
-                  <th class="border p-2 text-left">തീയതി</th>
-                  <th class="border p-2 text-left">പേര്</th>
-                  <th class="border p-2 text-right">തുക</th>
-                </tr>
-              </thead>
+              <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-right">തുക</th></tr></thead>
               <tbody>
-                ${displayRows.length ? displayRows.map(r => `
-                  <tr>
-                    <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                    <td class="border p-2">${r.Name}</td>
-                    <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                  </tr>
-                `).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
+                ${displayRows.length ? displayRows.map(r => `<tr>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                </tr>`).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
               </tbody>
             </table>
           </div>`;
@@ -1226,35 +1275,26 @@
       const unDisplayTot = rows.filter(r => !isDisplayed(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
 
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-3">കളക്ഷൻ 1</h3>
+        <h3 class="text-lg font-bold mb-3">${title}</h3>
         <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 text-center">
           <div class="text-sm text-emerald-700 font-semibold">Total</div>
           <div class="text-3xl font-bold text-emerald-800">₹${totalAmt.toFixed(2)}</div>
         </div>
 
-        <form onsubmit="saveCollection1(event)" class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-5 bg-slate-50 p-4 rounded-xl border">
-          <input type="hidden" id="c1EditId">
-          <input type="date" id="c1Date" required class="border p-2 rounded bg-white">
-          <input type="text" id="c1Name" placeholder="പേര് *" required class="border p-2 rounded bg-white">
-          <input type="number" step="0.01" id="c1Amt" placeholder="തുക *" required class="border p-2 rounded bg-white">
+        <form onsubmit="saveCollection(event, ${num})" class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-5 bg-slate-50 p-4 rounded-xl border">
+          <input type="hidden" id="cEditId_${num}">
+          <input type="date" id="cDate_${num}" required class="border p-2 rounded bg-white">
+          <input type="text" id="cName_${num}" placeholder="പേര് *" required class="border p-2 rounded bg-white">
+          <input type="number" step="0.01" id="cAmt_${num}" placeholder="തുക *" required class="border p-2 rounded bg-white">
           <div class="flex gap-1">
-            <button type="submit" id="c1SubmitBtn" class="flex-1 bg-emerald-600 text-white rounded font-semibold py-2">Save</button>
-            <button type="button" id="c1CancelBtn" onclick="renderCollection1Page(document.getElementById('pageContent'))" class="hidden bg-slate-400 text-white px-3 rounded">Cancel</button>
+            <button type="submit" id="cSubmitBtn_${num}" class="flex-1 bg-emerald-600 text-white rounded font-semibold py-2">Save</button>
+            <button type="button" id="cCancelBtn_${num}" onclick="renderCollectionPage(document.getElementById('pageContent'), ${num})" class="hidden bg-slate-400 text-white px-3 rounded">Cancel</button>
           </div>
         </form>
 
         <div class="overflow-x-auto mb-4">
           <table class="w-full text-sm border">
-            <thead class="bg-slate-100">
-              <tr>
-                <th class="border p-2">Date</th>
-                <th class="border p-2">Name</th>
-                <th class="border p-2 text-right">Amount</th>
-                <th class="border p-2 text-center">Status</th>
-                <th class="border p-2 text-center">Display</th>
-                <th class="border p-2">Action</th>
-              </tr>
-            </thead>
+            <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Name</th><th class="border p-2 text-right">Amount</th><th class="border p-2 text-center">Status</th><th class="border p-2 text-center">Display</th><th class="border p-2">Action</th></tr></thead>
             <tbody>
               ${rows.length ? rows.map(r => {
                 const st = r.Status === "Paid" ? "Paid" : "Unpaid";
@@ -1263,18 +1303,14 @@
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.Name}</td>
                   <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                  <td class="border p-2 text-center">
-                    <button onclick="toggleCollection1Status('${r.ID}','${st==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${st==='Paid'?'bg-green-600':'bg-red-500'}">${st}</button>
-                  </td>
-                  <td class="border p-2 text-center">
-                    <button onclick="toggleCollection1Display('${r.ID}','${disp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-bold ${disp?'bg-blue-600 text-white':'bg-amber-500 text-white'}">${disp?'Display':'UnDisplay'}</button>
-                  </td>
+                  <td class="border p-2 text-center"><button onclick="toggleCollectionStatus(${num},'${r.ID}','${st==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${st==='Paid'?'bg-green-600':'bg-red-500'}">${st}</button></td>
+                  <td class="border p-2 text-center"><button onclick="toggleCollectionDisplay(${num},'${r.ID}','${disp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-bold ${disp?'bg-blue-600 text-white':'bg-amber-500 text-white'}">${disp?'Display':'UnDisplay'}</button></td>
                   <td class="border p-2 whitespace-nowrap">
-                    <button onclick="openCollection1Poster('${r.ID}')" title="WhatsApp Share" class="inline-flex items-center justify-center bg-green-500 hover:bg-green-600 text-white rounded-full w-6 h-6 mr-1.5 align-middle">
+                    <button onclick="openCollectionPoster(${num},'${r.ID}')" title="WhatsApp Share" class="inline-flex items-center justify-center bg-green-500 hover:bg-green-600 text-white rounded-full w-6 h-6 mr-1.5 align-middle">
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" class="w-3.5 h-3.5 fill-current"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"/></svg>
                     </button>
-                    <button onclick="editCollection1('${r.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
-                    <button onclick="deleteCollection1Row('${r.ID}')" class="text-red-600 font-semibold">Delete</button>
+                    <button onclick="editCollection(${num},'${r.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
+                    <button onclick="deleteCollectionRow(${num},'${r.ID}')" class="text-red-600 font-semibold">Delete</button>
                   </td>
                 </tr>`;
               }).join("") : `<tr><td colspan="6" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
@@ -1290,77 +1326,108 @@
         </div>`;
     }
 
-    function editCollection1(id) {
-      const r = DB.collection1.find(x => String(x.ID) === String(id));
+    function editCollection(num, id) {
+      const key = num === 1 ? "collection1" : "collection2";
+      const r = DB[key].find(x => String(x.ID) === String(id));
       if (!r) return;
-      document.getElementById("c1EditId").value = r.ID;
-      document.getElementById("c1Date").value = r.Date || "";
-      document.getElementById("c1Name").value = r.Name || "";
-      document.getElementById("c1Amt").value = r.Amount || "";
-      document.getElementById("c1SubmitBtn").innerText = "Update";
-      document.getElementById("c1CancelBtn").classList.remove("hidden");
+      document.getElementById(`cEditId_${num}`).value = r.ID;
+      document.getElementById(`cDate_${num}`).value = r.Date || "";
+      document.getElementById(`cName_${num}`).value = r.Name || "";
+      document.getElementById(`cAmt_${num}`).value = r.Amount || "";
+      document.getElementById(`cSubmitBtn_${num}`).innerText = "Update";
+      document.getElementById(`cCancelBtn_${num}`).classList.remove("hidden");
     }
 
-    async function saveCollection1(e) {
+    async function saveCollection(e, num) {
       e.preventDefault();
-      const editId = document.getElementById("c1EditId").value;
+      const editId = document.getElementById(`cEditId_${num}`).value;
+      const date = document.getElementById(`cDate_${num}`).value;
+      const name = document.getElementById(`cName_${num}`).value;
+      const amount = document.getElementById(`cAmt_${num}`).value;
+
+      if (num === 2) {
+        if (!DB.collection2) DB.collection2 = [];
+        if (editId) {
+          const item = DB.collection2.find(x => String(x.ID) === String(editId));
+          if (item) { item.Date = date; item.Name = name; item.Amount = amount; }
+        } else {
+          DB.collection2.push({ ID: Date.now().toString(), Date: date, Name: name, Amount: amount, Status: "Unpaid", Display: "UnDisplay" });
+        }
+        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
+        renderCollectionPage(document.getElementById("pageContent"), 2);
+        return;
+      }
+
       const res = await apiCall({
         action: editId ? "updateCollection1" : "addCollection1",
-        id: editId,
-        date: document.getElementById("c1Date").value,
-        name: document.getElementById("c1Name").value,
-        amount: document.getElementById("c1Amt").value,
-        status: "Unpaid",
-        display: "UnDisplay"
+        id: editId, date, name, amount, status: "Unpaid", display: "UnDisplay"
       });
-      if (res.success) { await loadAllData(); renderCollection1Page(document.getElementById("pageContent")); }
+      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
-    async function toggleCollection1Status(id, status) {
+    async function toggleCollectionStatus(num, id, status) {
+      if (num === 2) {
+        const item = DB.collection2.find(x => String(x.ID) === String(id));
+        if (item) item.Status = status;
+        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
+        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      }
       const res = await apiCall({ action: "updateCollection1Status", id, status });
-      if (res.success) { await loadAllData(); renderCollection1Page(document.getElementById("pageContent")); }
+      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
-    async function toggleCollection1Display(id, display) {
+    async function toggleCollectionDisplay(num, id, display) {
+      if (num === 2) {
+        const item = DB.collection2.find(x => String(x.ID) === String(id));
+        if (item) item.Display = display;
+        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
+        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      }
       const res = await apiCall({ action: "updateCollection1Display", id, display });
-      if (res.success) { await loadAllData(); renderCollection1Page(document.getElementById("pageContent")); }
+      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
-    async function deleteCollection1Row(id) {
+    async function deleteCollectionRow(num, id) {
       if (!confirm("ഈ വിവരം delete ചെയ്യണോ?")) return;
+      if (num === 2) {
+        DB.collection2 = DB.collection2.filter(x => String(x.ID) !== String(id));
+        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
+        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      }
       const res = await apiCall({ action: "deleteRow", sheetName: "Collection1", id });
-      if (res.success) { await loadAllData(); renderCollection1Page(document.getElementById("pageContent")); }
+      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
-    function openCollection1Poster(id) {
-      const r = DB.collection1.find(x => String(x.ID) === String(id));
+    function openCollectionPoster(num, id) {
+      const key = num === 1 ? "collection1" : "collection2";
+      const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
+      const r = DB[key].find(x => String(x.ID) === String(id));
       if (!r) return;
-      CURRENT_POSTER_ENTRY = Object.assign({}, r, { Head: "കളക്ഷൻ 1", ReceiptNo: "" });
+      CURRENT_POSTER_ENTRY = Object.assign({}, r, { Head: title, ReceiptNo: "" });
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      box.style.backgroundImage = POSTER_CONFIG.backgroundImage
-        ? `url('${POSTER_CONFIG.backgroundImage}')`
-        : POSTER_CONFIG.backgroundColor;
+      box.style.backgroundImage = POSTER_CONFIG.backgroundImage ? `url('${POSTER_CONFIG.backgroundImage}')` : POSTER_CONFIG.backgroundColor;
 
       const f = POSTER_CONFIG.fields;
-      box.appendChild(createPosterField(f.title, "കളക്ഷൻ 1 രസീത്"));
+      box.appendChild(createPosterField(f.title, `${title} രസീത്`));
       box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(r.Date)}`));
       box.appendChild(createPosterField(f.name, r.Name));
       box.appendChild(createPosterField(f.head, `സ്റ്റാറ്റസ്: ${r.Status || 'Unpaid'}`));
       box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി • കമ്മിറ്റി കണക്കുകൾ"));
-
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 8. BLOOD DETAILS
+    // 9. BLOOD DETAILS
     function renderBloodPage(box) {
-      const list = (SESSION.role === "Admin" ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes"))
+      const isAdmin = SESSION.role === "Admin";
+      const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").toLowerCase() !== "undisplay"))
         .sort((a, b) => String(a.BloodGroup).localeCompare(String(b.BloodGroup)));
 
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-4">Blood Details</h3>
         <form onsubmit="saveBlood(event)" class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-5 bg-red-50 p-4 rounded-xl border">
+          <input type="hidden" id="bEditId">
           <select id="bGroup" required class="border p-2 rounded">
             <option value="">Blood Group *</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
           </select>
@@ -1369,30 +1436,90 @@
           <input type="text" id="bFather" placeholder="Name of Father *" required class="border p-2 rounded">
           <input type="tel" id="bMob" placeholder="Mobile Number *" required class="border p-2 rounded">
           <select id="bReady" required class="border p-2 rounded"><option value="Yes">Blood നൽകാൻ തയ്യാർ (Yes)</option><option value="No">No</option></select>
-          <button type="submit" class="bg-red-600 text-white py-2 rounded font-semibold md:col-span-3">Register Blood Donor</button>
+          <div class="md:col-span-3 flex gap-2">
+            <button type="submit" id="bSubmitBtn" class="flex-1 bg-red-600 text-white py-2 rounded font-semibold">Register Blood Donor</button>
+            <button type="button" id="bCancelBtn" onclick="renderBloodPage(document.getElementById('pageContent'))" class="hidden bg-slate-400 text-white px-4 rounded">Cancel</button>
+          </div>
         </form>
         <div class="overflow-x-auto"><table class="w-full text-sm border">
-          <thead class="bg-slate-100"><tr><th class="border p-2">Group</th><th class="border p-2">Name</th><th class="border p-2">House</th><th class="border p-2">Father</th><th class="border p-2">Call</th>${SESSION.role==='Admin'?'<th class="border p-2">Approve</th>':''}</tr></thead>
-          <tbody>${list.map(b => `<tr>
-            <td class="border p-2 font-bold text-red-600">${b.BloodGroup}</td>
-            <td class="border p-2">${b.Name}</td><td class="border p-2">${b.House}</td><td class="border p-2">${b.FatherName}</td>
-            <td class="border p-2"><a href="tel:${String(b.Mobile).replace(/^'/,'')}" class="bg-green-600 text-white px-2 py-1 rounded text-xs">Call</a></td>
-            ${SESSION.role==='Admin'?`<td class="border p-2"><button onclick="approveBlood('${b.ID}','${b.AdminApproved==='Yes'?'No':'Yes'}')" class="px-2 py-1 rounded text-xs text-white ${b.AdminApproved==='Yes'?'bg-green-600':'bg-amber-500'}">${b.AdminApproved==='Yes'?'Approved':'Approve'}</button></td>`:''}
-          </tr>`).join("")}</tbody>
+          <thead class="bg-slate-100">
+            <tr>
+              <th class="border p-2">Group</th>
+              <th class="border p-2">Name</th>
+              <th class="border p-2">House</th>
+              <th class="border p-2">Father</th>
+              <th class="border p-2">Mobile & Call</th>
+              ${isAdmin ? '<th class="border p-2">Login ID</th><th class="border p-2">Approve</th><th class="border p-2">Display</th><th class="border p-2">Action</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${list.map(b => {
+            const mob = String(b.Mobile || "").replace(/^'/,'');
+            const isDisp = String(b.Display || "Display").toLowerCase() !== "undisplay";
+            return `<tr>
+              <td class="border p-2 font-bold text-red-600">${b.BloodGroup}</td>
+              <td class="border p-2">${b.Name}</td>
+              <td class="border p-2">${b.House}</td>
+              <td class="border p-2">${b.FatherName}</td>
+              <td class="border p-2 whitespace-nowrap">
+                <span class="font-semibold mr-2">${mob}</span>
+                <a href="tel:${mob}" class="bg-green-600 text-white px-2.5 py-1 rounded text-xs font-semibold">Call</a>
+              </td>
+              ${isAdmin ? `
+                <td class="border p-2 text-xs text-slate-600">${b.LoginID || '-'}</td>
+                <td class="border p-2 text-center">
+                  <button onclick="approveBlood('${b.ID}','${b.AdminApproved==='Yes'?'No':'Yes'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${b.AdminApproved==='Yes'?'bg-green-600':'bg-amber-500'}">${b.AdminApproved==='Yes'?'Approved':'Approve'}</button>
+                </td>
+                <td class="border p-2 text-center">
+                  <button onclick="toggleBloodDisplay('${b.ID}','${isDisp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${isDisp?'bg-blue-600':'bg-slate-500'}">${isDisp?'Display':'UnDisplay'}</button>
+                </td>
+                <td class="border p-2 whitespace-nowrap">
+                  <button onclick="editBlood('${b.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
+                  <button onclick="deleteBlood('${b.ID}')" class="text-red-600 font-semibold">Delete</button>
+                </td>
+              ` : ''}
+            </tr>`;
+          }).join("")}</tbody>
         </table></div>`;
+    }
+
+    function editBlood(id) {
+      const b = DB.blood.find(x => String(x.ID) === String(id));
+      if (!b) return;
+      document.getElementById("bEditId").value = b.ID;
+      document.getElementById("bGroup").value = b.BloodGroup;
+      document.getElementById("bName").value = b.Name;
+      document.getElementById("bHouse").value = b.House;
+      document.getElementById("bFather").value = b.FatherName;
+      document.getElementById("bMob").value = String(b.Mobile || "").replace(/^'/,'');
+      document.getElementById("bReady").value = b.Ready || "Yes";
+      document.getElementById("bSubmitBtn").innerText = "Update Blood Donor";
+      document.getElementById("bCancelBtn").classList.remove("hidden");
     }
 
     async function saveBlood(e) {
       e.preventDefault();
+      const editId = document.getElementById("bEditId").value;
       const d = {
-        action: "registerBlood",
+        action: editId ? "updateBlood" : "registerBlood",
+        id: editId,
         bloodGroup: document.getElementById("bGroup").value,
         name: document.getElementById("bName").value,
         house: document.getElementById("bHouse").value,
         fatherName: document.getElementById("bFather").value,
         mobile: document.getElementById("bMob").value,
-        ready: document.getElementById("bReady").value
+        ready: document.getElementById("bReady").value,
+        loginID: SESSION ? SESSION.mobile : ""
       };
+      if (editId) {
+        const idx = DB.blood.findIndex(x => String(x.ID) === String(editId));
+        if (idx !== -1) {
+          DB.blood[idx] = Object.assign({}, DB.blood[idx], {
+            BloodGroup: d.bloodGroup, Name: d.name, House: d.house, FatherName: d.fatherName, Mobile: d.mobile, Ready: d.ready
+          });
+        }
+        renderBloodPage(document.getElementById("pageContent"));
+        return;
+      }
       const res = await apiCall(d);
       if (res.success) {
         const wa = DB.settings.AdminWhatsApp || "919876543210";
@@ -1408,15 +1535,24 @@
       if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
     }
 
-    // EXPORT HELPERS (EXCEL & CLEAN PRINT-READY PDF)
+    function toggleBloodDisplay(id, display) {
+      const b = DB.blood.find(x => String(x.ID) === String(id));
+      if (b) b.Display = display;
+      renderBloodPage(document.getElementById("pageContent"));
+    }
+
+    async function deleteBlood(id) {
+      if (!confirm("ഈ Blood Donor വിവരം delete ചെയ്യണോ?")) return;
+      const res = await apiCall({ action: "deleteRow", sheetName: "Blood", id });
+      if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
+    }
+
+    // EXPORT HELPERS
     function exportDayWiseExcel(fileName, type) {
       const rows = getFilteredSorted(type).map(r => ({
         Date: formatDate(r.Date),
         [type === "Income" ? "Receipt No" : "Voucher No"]: (type === "Income" ? r.ReceiptNo : r.VoucherNo) || "",
-        Name: r.Name,
-        Description: r.Description || "",
-        Head: formatHeadDisplay(r),
-        Amount: Number(r.Amount || 0)
+        Name: r.Name, Description: r.Description || "", Head: formatHeadDisplay(r), Amount: Number(r.Amount || 0)
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -1426,41 +1562,12 @@
 
     function openPdfPreview(htmlBody, title) {
       const win = window.open("", "_blank");
-      if (!win) {
-        alert("Pop-up blocked! ബ്രൗസറിൽ Pop-up Allow ചെയ്യുക.");
-        return;
-      }
-      win.document.write(`<!DOCTYPE html>
-        <html lang="ml">
-        <head>
-          <meta charset="UTF-8">
-          <title>${title}</title>
-          <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
-          <style>
-            body { font-family: 'Noto Sans Malayalam', sans-serif; padding: 16px; color: #1e293b; margin: 0; }
-            table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
-            th, td { border: 1px solid #94a3b8; padding: 6px 8px; }
-            th { background: #f1f5f9; text-align: left; }
-            .right { text-align: right; }
-            .head-title { background: #e2e8f0; font-weight: 700; font-size: 13px; }
-            .sub-total { background: #f8fafc; font-weight: 700; }
-            .grand-total { background: #cbd5e1; font-weight: 700; font-size: 13px; }
-            .no-print { margin-bottom: 14px; text-align: right; }
-            .btn { background: #059669; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 13px; }
-            @media print { .no-print { display: none; } body { padding: 0; } }
-          </style>
-        </head>
-        <body>
-          <div class="no-print">
-            <button class="btn" onclick="window.print()">Print / Save as PDF</button>
-          </div>
-          <div style="text-align:center; margin-bottom:14px;">
-            <h2 style="margin:0; color:#065f46; font-size:20px;">Tharliya - Ayanikkode Mahallu</h2>
-            <h3 style="margin:4px 0 0; font-size:15px;">${title}</h3>
-          </div>
-          ${htmlBody}
-        </body>
-        </html>`);
+      if (!win) return alert("Pop-up blocked! ബ്രൗസറിൽ Pop-up Allow ചെയ്യുക.");
+      win.document.write(`<!DOCTYPE html><html lang="ml"><head><meta charset="UTF-8"><title>${title}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+        <style>body{font-family:'Noto Sans Malayalam',sans-serif;padding:16px;color:#1e293b;margin:0}table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px}th,td{border:1px solid #94a3b8;padding:6px 8px}th{background:#f1f5f9;text-align:left}.right{text-align:right}.head-title{background:#e2e8f0;font-weight:700;font-size:13px}.sub-total{background:#f8fafc;font-weight:700}.grand-total{background:#cbd5e1;font-weight:700;font-size:13px}.no-print{margin-bottom:14px;text-align:right}.btn{background:#059669;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:700;cursor:pointer;font-size:13px}@media print{.no-print{display:none}body{padding:0}}</style></head>
+        <body><div class="no-print"><button class="btn" onclick="window.print()">Print / Save as PDF</button></div>
+        <div style="text-align:center;margin-bottom:14px;"><h2 style="margin:0;color:#065f46;font-size:20px;">Tharliya - Ayanikkode Mahallu</h2><h3 style="margin:4px 0 0;font-size:15px;">${title}</h3></div>${htmlBody}</body></html>`);
       win.document.close();
     }
 
@@ -1468,36 +1575,9 @@
       const rows = getFilteredSorted(type);
       const refLabel = type === "Income" ? "Rec No" : "Vou No";
       const totalAmt = rows.reduce((s, r) => s + Number(r.Amount || 0), 0);
-
-      const htmlBody = `
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>${refLabel}</th>
-              <th>Name</th>
-              <th>വിവരണം</th>
-              <th>Head</th>
-              <th class="right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map(r => `
-              <tr>
-                <td style="white-space:nowrap;">${formatDate(r.Date)}</td>
-                <td>${(type === "Income" ? r.ReceiptNo : r.VoucherNo) || ""}</td>
-                <td>${r.Name || ""}</td>
-                <td>${r.Description || ""}</td>
-                <td>${formatHeadDisplay(r)}</td>
-                <td class="right">₹${Number(r.Amount || 0).toFixed(2)}</td>
-              </tr>
-            `).join("")}
-            <tr class="grand-total">
-              <td colspan="5" class="right">Grand Total</td>
-              <td class="right">₹${totalAmt.toFixed(2)}</td>
-            </tr>
-          </tbody>
-        </table>`;
+      const htmlBody = `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>വിവരണം</th><th>Head</th><th class="right">Amount</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td style="white-space:nowrap;">${formatDate(r.Date)}</td><td>${(type === "Income" ? r.ReceiptNo : r.VoucherNo) || ""}</td><td>${r.Name || ""}</td><td>${r.Description || ""}</td><td>${formatHeadDisplay(r)}</td><td class="right">₹${Number(r.Amount || 0).toFixed(2)}</td></tr>`).join("")}
+        <tr class="grand-total"><td colspan="5" class="right">Grand Total</td><td class="right">₹${totalAmt.toFixed(2)}</td></tr></tbody></table>`;
       openPdfPreview(htmlBody, title);
     }
 
@@ -1505,100 +1585,31 @@
       const rows = getFilteredSorted(type);
       const refLabel = type === "Income" ? "Receipt No" : "Voucher No";
       const groups = {};
-      rows.forEach(r => {
-        const h = formatHeadDisplay(r);
-        if (!groups[h]) groups[h] = [];
-        groups[h].push(r);
-      });
-
-      const out = [];
-      let grand = 0;
+      rows.forEach(r => { const h = formatHeadDisplay(r); if (!groups[h]) groups[h] = []; groups[h].push(r); });
+      const out = []; let grand = 0;
       Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).forEach(([headName, items]) => {
         let sub = 0;
-        items.forEach(r => {
-          const amt = Number(r.Amount || 0);
-          sub += amt;
-          out.push({
-            Date: formatDate(r.Date),
-            [refLabel]: (type === "Income" ? r.ReceiptNo : r.VoucherNo) || "",
-            Name: r.Name,
-            Description: r.Description || "",
-            Head: formatHeadDisplay(r),
-            Amount: amt
-          });
-        });
-        grand += sub;
-        out.push({ Date: "", [refLabel]: "", Name: "", Description: "", Head: `${headName} Total`, Amount: sub });
+        items.forEach(r => { const amt = Number(r.Amount || 0); sub += amt; out.push({ Date: formatDate(r.Date), [refLabel]: (type === "Income" ? r.ReceiptNo : r.VoucherNo) || "", Name: r.Name, Description: r.Description || "", Head: formatHeadDisplay(r), Amount: amt }); });
+        grand += sub; out.push({ Date: "", [refLabel]: "", Name: "", Description: "", Head: `${headName} Total`, Amount: sub });
       });
-
       out.push({ Date: "", [refLabel]: "", Name: "", Description: "", Head: "Grand Total", Amount: grand });
-      const ws = XLSX.utils.json_to_sheet(out);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "HeadWise");
-      XLSX.writeFile(wb, `${fileName}.xlsx`);
+      const ws = XLSX.utils.json_to_sheet(out); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "HeadWise"); XLSX.writeFile(wb, `${fileName}.xlsx`);
     }
 
     function viewHeadWisePDF(title, type) {
       const rows = getFilteredSorted(type);
       const refLabel = type === "Income" ? "Rec No" : "Vou No";
       const groups = {};
-      rows.forEach(r => {
-        const h = formatHeadDisplay(r);
-        if (!groups[h]) groups[h] = [];
-        groups[h].push(r);
-      });
-
-      let tableRows = "";
-      let grand = 0;
-
+      rows.forEach(r => { const h = formatHeadDisplay(r); if (!groups[h]) groups[h] = []; groups[h].push(r); });
+      let tableRows = ""; let grand = 0;
       Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).forEach(([headName, items]) => {
         let sub = 0;
         tableRows += `<tr class="head-title"><td colspan="6">${headName}</td></tr>`;
-        items.forEach(r => {
-          const amt = Number(r.Amount || 0);
-          sub += amt;
-          tableRows += `
-            <tr>
-              <td style="white-space:nowrap;">${formatDate(r.Date)}</td>
-              <td>${(type === "Income" ? r.ReceiptNo : r.VoucherNo) || ""}</td>
-              <td>${r.Name || ""}</td>
-              <td>${r.Description || ""}</td>
-              <td>${formatHeadDisplay(r)}</td>
-              <td class="right">₹${amt.toFixed(2)}</td>
-            </tr>
-          `;
-        });
-        grand += sub;
-        tableRows += `
-          <tr class="sub-total">
-            <td colspan="5" class="right">${headName} Total</td>
-            <td class="right">₹${sub.toFixed(2)}</td>
-          </tr>
-        `;
+        items.forEach(r => { const amt = Number(r.Amount || 0); sub += amt; tableRows += `<tr><td style="white-space:nowrap;">${formatDate(r.Date)}</td><td>${(type === "Income" ? r.ReceiptNo : r.VoucherNo) || ""}</td><td>${r.Name || ""}</td><td>${r.Description || ""}</td><td>${formatHeadDisplay(r)}</td><td class="right">₹${amt.toFixed(2)}</td></tr>`; });
+        grand += sub; tableRows += `<tr class="sub-total"><td colspan="5" class="right">${headName} Total</td><td class="right">₹${sub.toFixed(2)}</td></tr>`;
       });
-
-      tableRows += `
-        <tr class="grand-total">
-          <td colspan="5" class="right">Grand Total</td>
-          <td class="right">₹${grand.toFixed(2)}</td>
-        </tr>
-      `;
-
-      const htmlBody = `
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>${refLabel}</th>
-              <th>Name</th>
-              <th>വിവരണം</th>
-              <th>Head</th>
-              <th class="right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>${tableRows}</tbody>
-        </table>`;
-      openPdfPreview(htmlBody, title);
+      tableRows += `<tr class="grand-total"><td colspan="5" class="right">Grand Total</td><td class="right">₹${grand.toFixed(2)}</td></tr>`;
+      openPdfPreview(`<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>വിവരണം</th><th>Head</th><th class="right">Amount</th></tr></thead><tbody>${tableRows}</tbody></table>`, title);
     }
 
     // POSTER CONFIG
@@ -1621,28 +1632,12 @@
 
     function createPosterField(cfg, content) {
       const el = document.createElement("div");
-      el.style.position = "absolute";
-      el.style.top = cfg.top;
-      el.style.left = cfg.left;
-      el.style.fontSize = cfg.fontSize;
-      el.style.color = cfg.color;
-      el.style.fontWeight = cfg.fontWeight || "600";
-      el.style.whiteSpace = "nowrap";
-      el.style.lineHeight = "1.3";
-      if (cfg.align === "center") {
-        el.style.transform = "translate(-50%, -50%)";
-        el.style.textAlign = "center";
-        el.style.maxWidth = "90%";
-        el.style.whiteSpace = "normal";
-      } else if (cfg.align === "right") {
-        el.style.transform = "translate(-100%, -50%)";
-        el.style.textAlign = "right";
-      } else {
-        el.style.transform = "translate(0%, -50%)";
-        el.style.textAlign = "left";
-      }
-      el.innerText = content;
-      return el;
+      el.style.position = "absolute"; el.style.top = cfg.top; el.style.left = cfg.left; el.style.fontSize = cfg.fontSize;
+      el.style.color = cfg.color; el.style.fontWeight = cfg.fontWeight || "600"; el.style.whiteSpace = "nowrap"; el.style.lineHeight = "1.3";
+      if (cfg.align === "center") { el.style.transform = "translate(-50%, -50%)"; el.style.textAlign = "center"; el.style.maxWidth = "90%"; el.style.whiteSpace = "normal"; }
+      else if (cfg.align === "right") { el.style.transform = "translate(-100%, -50%)"; el.style.textAlign = "right"; }
+      else { el.style.transform = "translate(0%, -50%)"; el.style.textAlign = "left"; }
+      el.innerText = content; return el;
     }
 
     function openReceiptPoster(id) {
@@ -1651,13 +1646,7 @@
       CURRENT_POSTER_ENTRY = r;
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      if (POSTER_CONFIG.backgroundImage) {
-        box.style.backgroundImage = `url('${POSTER_CONFIG.backgroundImage}')`;
-        box.style.backgroundColor = "#ffffff";
-      } else {
-        box.style.backgroundImage = POSTER_CONFIG.backgroundColor;
-      }
-
+      box.style.backgroundImage = POSTER_CONFIG.backgroundImage ? `url('${POSTER_CONFIG.backgroundImage}')` : POSTER_CONFIG.backgroundColor;
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, f.title.text || "രസീത് / RECEIPT"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
@@ -1667,41 +1656,29 @@
       box.appendChild(createPosterField(f.head, `ഇനം: ${formatHeadDisplay(r)}`));
       box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി • കമ്മിറ്റി കണക്കുകൾ"));
-
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    function closePosterModal() {
-      document.getElementById("posterModal").classList.add("hidden");
-    }
+    function closePosterModal() { document.getElementById("posterModal").classList.add("hidden"); }
 
     async function downloadPosterPNG() {
-      const box = document.getElementById("posterCaptureBox");
-      const canvas = await html2canvas(box, { scale: 2, useCORS: true });
+      const canvas = await html2canvas(document.getElementById("posterCaptureBox"), { scale: 2, useCORS: true });
       const link = document.createElement("a");
       link.download = `Receipt_${CURRENT_POSTER_ENTRY ? (CURRENT_POSTER_ENTRY.ReceiptNo || 'poster') : 'poster'}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
+      link.href = canvas.toDataURL("image/png"); link.click();
     }
 
     async function sharePosterWhatsApp() {
-      const box = document.getElementById("posterCaptureBox");
-      const canvas = await html2canvas(box, { scale: 2, useCORS: true });
+      const canvas = await html2canvas(document.getElementById("posterCaptureBox"), { scale: 2, useCORS: true });
       const r = CURRENT_POSTER_ENTRY;
       const textMsg = `രസീത് വിവരങ്ങൾ\nരസീത് നം: ${r.ReceiptNo || '-'}\nതീയതി: ${formatDate(r.Date)}\nപേര്: ${r.Name}\nഇനം: ${formatHeadDisplay(r)}\nതുക: ₹${Number(r.Amount || 0).toFixed(2)}`;
-
       canvas.toBlob(async (blob) => {
         const file = new File([blob], `Receipt_${r.ReceiptNo || 'poster'}.png`, { type: "image/png" });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({ files: [file], title: `Receipt ${r.ReceiptNo || ''}`, text: textMsg });
-            return;
-          } catch (err) {}
+          try { await navigator.share({ files: [file], title: `Receipt ${r.ReceiptNo || ''}`, text: textMsg }); return; } catch (err) {}
         }
-        const link = document.createElement("a");
-        link.download = `Receipt_${r.ReceiptNo || 'poster'}.png`;
-        link.href = URL.createObjectURL(blob);
-        link.click();
+        const link = document.createElement("a"); link.download = `Receipt_${r.ReceiptNo || 'poster'}.png`;
+        link.href = URL.createObjectURL(blob); link.click();
         window.open(`https://wa.me/?text=${encodeURIComponent(textMsg)}`, "_blank");
       }, "image/png");
     }
@@ -1719,20 +1696,13 @@
         <h3 class="font-bold text-emerald-700 text-lg">രസീത് പോസ്റ്റർ (WhatsApp Share)</h3>
         <button onclick="closePosterModal()" class="text-slate-500 hover:text-red-600 font-bold text-xl">&times;</button>
       </div>
-      
       <div class="flex justify-center mb-4 overflow-hidden">
         <div id="posterCaptureBox" class="relative w-[360px] h-[480px] bg-white rounded-xl overflow-hidden shadow border" style="background-size: cover; background-position: center;"></div>
       </div>
-
       <div class="flex gap-2">
-        <button onclick="sharePosterWhatsApp()" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold flex items-center justify-center gap-2">
-          <span>WhatsApp Share</span>
-        </button>
-        <button onclick="downloadPosterPNG()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-lg font-semibold">
-          PNG Download
-        </button>
+        <button onclick="sharePosterWhatsApp()" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold">WhatsApp Share</button>
+        <button onclick="downloadPosterPNG()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-lg font-semibold">PNG Download</button>
       </div>
-      <p class="text-[11px] text-slate-500 text-center mt-2">മൊബൈലിൽ ഷെയർ ചെയ്യുമ്പോൾ ചിത്രം നേരിട്ട് WhatsApp-ലേക്ക് അയയ്ക്കാം. കമ്പ്യൂട്ടറിൽ PNG ഡൗൺലോഡ് ചെയ്ത് അയയ്ക്കുക.</p>
     </div>
   </div>
 </body>
