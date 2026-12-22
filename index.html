@@ -3,9 +3,10 @@
 <head>
   <meta name="theme-color" content="#047857">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./logo.png">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/619/619153.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Tharliya - Ayanikkode Mahallu</title>
@@ -26,14 +27,12 @@
   <!-- AUTH SCREEN -->
   <div id="authScreen" class="max-w-md mx-auto mt-10 p-6 bg-white rounded-2xl shadow-lg">
     <h1 class="text-2xl font-bold text-center text-emerald-700 mb-4">Smart Tharliya - Ayanikkode Mahallu</h1>
-    
-    <!-- INSTALL APP BANNER (Auth Screen) -->
     <div id="installBannerAuth" class="mb-4 text-center">
-      <button type="button" onclick="installPWA()" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 py-2.5 px-4 rounded-xl font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">
-        <span>📲</span> App Install ചെയ്യുക
+      <button type="button" onclick="installPWA()" class="inline-flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition">
+        <span>📲</span>
+        <span>ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക (Install App)</span>
       </button>
     </div>
-
     <div class="flex border-b mb-5">
       <button onclick="showAuthTab('member')" id="tabMemberBtn" class="flex-1 py-2 font-semibold border-b-2 border-emerald-600 text-emerald-700">Member Login</button>
       <button onclick="showAuthTab('register')" id="tabRegisterBtn" class="flex-1 py-2 font-semibold text-slate-500">Register</button>
@@ -101,8 +100,9 @@
         <p class="text-xs text-slate-500" id="userBadge"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button type="button" onclick="installPWA()" id="installAppBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1 shadow-sm">
-          <span>📲</span> Install App
+        <button id="installAppBtn" type="button" onclick="installPWA()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold shadow-sm transition">
+          <span>📲</span>
+          <span>Install App</span>
         </button>
         <button onclick="logout()" class="bg-red-500 text-white px-4 py-1.5 rounded-lg text-sm font-semibold">Logout</button>
       </div>
@@ -114,42 +114,6 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwW8W6AYkfvpPMj63GgoO5gO7MYr0v9JoDPp5_HZdiwPizjg1piBVW3-BowD0kFWNA-Ng/exec";
-
-    // PWA Install Prompt Handling
-    let deferredPrompt = null;
-
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      const authBanner = document.getElementById("installBannerAuth");
-      const headerBtn = document.getElementById("installAppBtn");
-      if (authBanner) authBanner.classList.remove("hidden");
-      if (headerBtn) headerBtn.classList.remove("hidden");
-    });
-
-    async function installPWA() {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === "accepted") {
-          deferredPrompt = null;
-          const authBanner = document.getElementById("installBannerAuth");
-          const headerBtn = document.getElementById("installAppBtn");
-          if (authBanner) authBanner.classList.add("hidden");
-          if (headerBtn) headerBtn.classList.add("hidden");
-        }
-      } else {
-        alert("ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ:\n\n• Android (Chrome): മുകളിൽ വലതുവശത്തുള്ള 3 ഡോട്ട് (⋮) മെനുവിൽ ക്ലിക്ക് ചെയ്ത് 'Install app' അല്ലെങ്കിൽ 'Add to Home screen' തിരഞ്ഞെടുക്കുക.\n\n• iPhone (Safari): താഴെയുള്ള Share ബട്ടണിൽ ക്ലിക്ക് ചെയ്ത് 'Add to Home Screen' തിരഞ്ഞെടുക്കുക.");
-      }
-    }
-
-    window.addEventListener("appinstalled", () => {
-      deferredPrompt = null;
-      const authBanner = document.getElementById("installBannerAuth");
-      const headerBtn = document.getElementById("installAppBtn");
-      if (authBanner) authBanner.classList.add("hidden");
-      if (headerBtn) headerBtn.classList.add("hidden");
-    });
 
     // 1. Permanent UPI QR Codes (Automatic Generation)
     const UPI_CONFIG = {
@@ -1855,17 +1819,67 @@
       }, "image/png");
     }
 
-    // Register Service Worker for APK / PWA support
+    (async () => {
+      await loadAllData();
+      if (SESSION) initApp();
+    })();
+
+    // PWA INSTALL LOGIC
+    let deferredPrompt = null;
+
+    function isAppInstalled() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function hideInstallButtons() {
+      const b1 = document.getElementById("installBannerAuth");
+      const b2 = document.getElementById("installAppBtn");
+      if (b1) b1.classList.add("hidden");
+      if (b2) b2.classList.add("hidden");
+    }
+
+    if (isAppInstalled()) {
+      hideInstallButtons();
+    }
+
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
 
-    (async () => {
-      await loadAllData();
-      if (SESSION) initApp();
-    })();
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (!isAppInstalled()) {
+        const b1 = document.getElementById("installBannerAuth");
+        const b2 = document.getElementById("installAppBtn");
+        if (b1) b1.classList.remove("hidden");
+        if (b2) b2.classList.remove("hidden");
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      hideInstallButtons();
+    });
+
+    async function installPWA() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === "accepted") {
+          deferredPrompt = null;
+        }
+      } else {
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (isIOS) {
+          alert("iPhone-ൽ ഇൻസ്റ്റാൾ ചെയ്യാൻ:\n1. Safari ബ്രൗസറിലെ Share ബട്ടൺ (↑) അമർത്തുക.\n2. 'Add to Home Screen' തിരഞ്ഞെടുക്കുക.");
+        } else {
+          alert("ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ ബ്രൗസറിലെ ത്രീ-ഡോട്ട് (⋮) മെനുവിൽ നിന്ന് 'Install app' അല്ലെങ്കിൽ 'Add to Home screen' തിരഞ്ഞെടുക്കുക.");
+        }
+      }
+    }
   </script>
 
   <!-- RECEIPT POSTER MODAL -->
