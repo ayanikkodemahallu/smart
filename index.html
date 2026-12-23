@@ -3,7 +3,7 @@
 <head>
   <meta name="theme-color" content="#047857">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="https://github.com/ayanikkodemahallu/smart/blob/main/logo1.png">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/619/619153.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="mobile-web-app-capable" content="yes">
@@ -39,14 +39,20 @@
       <button onclick="showAuthTab('admin')" id="tabAdminBtn" class="flex-1 py-2 font-semibold text-slate-500">Admin Login</button>
     </div>
 
+    <!-- MEMBER LOGIN (WITH PASSWORD) -->
     <form id="memberLoginForm" onsubmit="handleMemberLogin(event)" class="space-y-4">
       <div>
         <label class="block text-sm font-medium mb-1">രജിസ്റ്റർ ചെയ്ത Mobile Number</label>
         <input type="tel" id="memLoginMobile" required class="w-full border rounded-lg p-2.5" placeholder="ഉദാ: 9876543210">
       </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Password</label>
+        <input type="password" id="memLoginPassword" required class="w-full border rounded-lg p-2.5" placeholder="Admin നൽകിയ Password">
+      </div>
       <button type="submit" class="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-semibold hover:bg-emerald-700">Login</button>
     </form>
 
+    <!-- MEMBER REGISTER (SENDS WHATSAPP TO ADMIN) -->
     <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-3">
       <div>
         <label class="block text-sm font-medium mb-1">പേര് *</label>
@@ -76,9 +82,10 @@
         <label class="block text-sm font-medium mb-1">Mobile No *</label>
         <input type="tel" id="regMobile" required class="w-full border rounded-lg p-2">
       </div>
-      <button type="submit" class="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-semibold">Register</button>
+      <button type="submit" class="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-semibold">Register & Request Password</button>
     </form>
 
+    <!-- ADMIN LOGIN -->
     <form id="adminLoginForm" onsubmit="handleAdminLogin(event)" class="hidden space-y-4">
       <div>
         <label class="block text-sm font-medium mb-1">Admin Mobile Number</label>
@@ -115,19 +122,13 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwW8W6AYkfvpPMj63GgoO5gO7MYr0v9JoDPp5_HZdiwPizjg1piBVW3-BowD0kFWNA-Ng/exec";
 
-    // 1. Permanent UPI QR Codes (Automatic Generation)
+    // 1. Permanent UPI QR Codes
     const UPI_CONFIG = {
-      varisankhya: {
-        id: "cmmishab@oksbi", // വരിസംഖ്യ UPI ID ഇവിടെ നൽകുക
-        name: "Tharliya Mahallu"
-      },
-      tharliya: {
-        id: "cmmishab@okicici", // തർളിയ UPI ID ഇവിടെ നൽകുക
-        name: "Tharliya Relief Cell"
-      }
+      varisankhya: { id: "cmmishab@oksbi", name: "Tharliya Mahallu" },
+      tharliya: { id: "cmmishab@okicici", name: "Tharliya Relief Cell" }
     };
 
-    // 2. Forms Links (Google Form ലിങ്കും PDF ലിങ്കും ഇവിടെ ചേർക്കുക)
+    // 2. Forms Links
     const FORMS_LIST = [
       {
         title: "Mahallu Admission Form",
@@ -151,6 +152,38 @@
         icon: "🎓"
       }
     ];
+
+    // Summary Visibility State (Saved locally + synced to DB if available)
+    const DEFAULT_SUMMARY_VIS = {
+      tharliya:    { total: true, expense: true, balance: true, paid: true, unpaid: true },
+      collection1: { total: true, expense: true, balance: true, paid: true, unpaid: true },
+      collection2: { total: true, expense: true, balance: true, paid: true, unpaid: true }
+    };
+
+    function getSummaryVisibility(accKey) {
+      const saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "null");
+      const all = Object.assign({}, DEFAULT_SUMMARY_VIS, saved || {});
+      return Object.assign({}, DEFAULT_SUMMARY_VIS[accKey], all[accKey] || {});
+    }
+
+    function toggleSummaryVisibility(accKey, field, renderFnName) {
+      const saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "{}");
+      const cur = getSummaryVisibility(accKey);
+      cur[field] = !cur[field];
+      saved[accKey] = cur;
+      localStorage.setItem("summary_visibility_map", JSON.stringify(saved));
+      const box = document.getElementById("pageContent");
+      if (renderFnName === "tharliya") renderTharliyaPage(box);
+      if (renderFnName === "collection1") renderCollectionPage(box, 1);
+      if (renderFnName === "collection2") renderCollectionPage(box, 2);
+    }
+
+    function getLocalExpenses(key) {
+      return JSON.parse(localStorage.getItem(`expenses_${key}`) || "[]");
+    }
+    function saveLocalExpenses(key, arr) {
+      localStorage.setItem(`expenses_${key}`, JSON.stringify(arr));
+    }
 
     function getQR(type) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
@@ -339,8 +372,12 @@
       }
     }
 
+    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN
     async function handleRegister(e) {
       e.preventDefault();
+      const name = document.getElementById("regName").value.trim();
+      const houseNo = document.getElementById("regHouseNo").value.trim();
+      const relation = document.getElementById("regRelation").value.trim();
       const mob = document.getElementById("regMobile").value.trim();
 
       const alreadyExists = DB.members.some(m => String(m.Mobile).replace(/^'/, "").trim() === mob);
@@ -351,23 +388,35 @@
 
       const res = await apiCall({
         action: "registerMember",
-        name: document.getElementById("regName").value,
-        houseNo: document.getElementById("regHouseNo").value,
-        relation: document.getElementById("regRelation").value,
+        name,
+        houseNo,
+        relation,
         mobile: mob
       });
       if (res.success) {
-        alert("രജിസ്ട്രേഷൻ വിജയകരമായി! ഇനി Member Login ചെയ്യാം.");
+        const wa = DB.settings.AdminWhatsApp || "919876543210";
+        const msg = encodeURIComponent(
+          `പുതിയ Member രജിസ്ട്രേഷൻ:\nHouse No: ${houseNo}\nMember Name: ${name}\nRelation: ${relation}\nMobile: ${mob}\n\nദയവായി എനിക്ക് Password അയച്ചു തരിക`
+        );
+        window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+        alert("രജിസ്ട്രേഷൻ വിജയകരമായി! Password ലഭിക്കാൻ Admin-ലേക്ക് WhatsApp സന്ദേശം അയക്കുക.");
         await loadAllData();
         showAuthTab("member");
       }
     }
 
+    // MEMBER LOGIN WITH PASSWORD CHECK AGAINST GOOGLE SHEET
     async function handleMemberLogin(e) {
       e.preventDefault();
       const mob = document.getElementById("memLoginMobile").value.trim();
-      const found = DB.members.find(m => String(m.Mobile).replace(/^'/, "") === mob);
+      const pass = document.getElementById("memLoginPassword").value.trim();
+      const found = DB.members.find(m => String(m.Mobile).replace(/^'/, "").trim() === mob);
       if (!found) return alert("ഈ മൊബൈൽ നമ്പർ രജിസ്റ്റർ ചെയ്തിട്ടില്ല!");
+
+      const sheetPass = String(found.Password || "").trim();
+      if (!sheetPass) return alert("നിങ്ങൾക്ക് ഇതുവരെ Admin Password നൽകിയിട്ടില്ല. ദയവായി Admin-മായി ബന്ധപ്പെടുക.");
+      if (sheetPass !== pass) return alert("Password തെറ്റാണ്!");
+
       SESSION = { role: "Member", name: found.Name, mobile: mob, houseNo: found.HouseNo };
       localStorage.setItem("committee_session", JSON.stringify(SESSION));
       initApp();
@@ -458,7 +507,35 @@
       if (id === "settings") return renderSettingsPage(box);
     }
 
-    // 10. FORMS PAGE (Google Form + PDF Download)
+    // HELPER: Summary Control Boxes with Display/UnDisplay Buttons (Admin)
+    function renderAdminSummaryControl(accKey, renderFnName, stats) {
+      const vis = getSummaryVisibility(accKey);
+      const items = [
+        { key: "total",   label: "Total Amount",      val: stats.total,   bg: "bg-slate-100 border-slate-300", text: "text-slate-800" },
+        { key: "expense", label: "Total Expense",     val: stats.expense, bg: "bg-red-50 border-red-200",      text: "text-red-800" },
+        { key: "balance", label: "Balance",           val: stats.balance, bg: "bg-blue-50 border-blue-200",    text: "text-blue-800" },
+        { key: "paid",    label: "Total Paid Amount", val: stats.paid,    bg: "bg-green-50 border-green-200",  text: "text-green-800" },
+        { key: "unpaid",  label: "Unpaid Amount",     val: stats.unpaid,  bg: "bg-amber-50 border-amber-200",  text: "text-amber-800" }
+      ];
+      return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+          ${items.map(it => `
+            <div class="p-3 rounded-xl border ${it.bg} flex flex-col justify-between gap-2 text-center">
+              <div>
+                <div class="text-xs font-semibold text-slate-600">${it.label}</div>
+                <div class="text-xl font-bold ${it.text}">₹${Number(it.val || 0).toFixed(2)}</div>
+              </div>
+              <button type="button" onclick="toggleSummaryVisibility('${accKey}','${it.key}','${renderFnName}')"
+                class="w-full py-1 rounded text-xs font-bold text-white ${vis[it.key] ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-500 hover:bg-slate-600'}">
+                ${vis[it.key] ? 'Display' : 'UnDisplay'}
+              </button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    // 10. FORMS PAGE
     function renderFormsPage(box) {
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-2">Forms (അപേക്ഷാ ഫോമുകൾ)</h3>
@@ -472,18 +549,8 @@
                 <p class="text-xs text-slate-600 mb-4">${f.description || ''}</p>
               </div>
               <div class="flex flex-col gap-2">
-                ${f.url ? `
-                  <a href="${f.url}" target="_blank" rel="noopener noreferrer"
-                     class="inline-block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-semibold">
-                    Open Form
-                  </a>
-                ` : ''}
-                ${f.pdfUrl ? `
-                  <a href="${f.pdfUrl}" target="_blank" rel="noopener noreferrer" download
-                     class="inline-block text-center w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-semibold">
-                    Download PDF
-                  </a>
-                ` : ''}
+                ${f.url ? `<a href="${f.url}" target="_blank" rel="noopener noreferrer" class="inline-block text-center w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-semibold">Open Form</a>` : ''}
+                ${f.pdfUrl ? `<a href="${f.pdfUrl}" target="_blank" rel="noopener noreferrer" download class="inline-block text-center w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-semibold">Download PDF</a>` : ''}
               </div>
             </div>
           `).join("")}
@@ -506,7 +573,6 @@
       ];
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-2">Settings — Admin Controls</h3>
-        
         <div class="mb-6">
           <h4 class="font-bold text-slate-700 mb-2">1. Member Login Display Control</h4>
           <p class="text-sm text-slate-500 mb-3">Member Login-ൽ ഏതൊക്കെ പേജുകളും QR Code-കളും കാണിക്കണം എന്ന് ഇവിടെ നിന്ന് നിയന്ത്രിക്കാം.</p>
@@ -521,7 +587,6 @@
             `).join("")}
           </div>
         </div>
-
         <div class="border-t pt-5">
           <h4 class="font-bold text-slate-700 mb-2">2. CSV Backup & Restore</h4>
           <p class="text-sm text-slate-500 mb-3">നിലവിലുള്ള മുഴുവൻ ഡാറ്റയും CSV ഫയലായി ഡൗൺലോഡ് ചെയ്യാനോ, ബാക്കപ്പ് ചെയ്ത CSV അപ്‌ലോഡ് ചെയ്ത് Restore ചെയ്യാനോ ഉപയോഗിക്കാം.</p>
@@ -537,10 +602,7 @@
     }
 
     function downloadBackupCSV() {
-      const rows = [
-        ["SECTION", "JSON_DATA"],
-        ["DB_BACKUP", JSON.stringify(DB)]
-      ];
+      const rows = [["SECTION", "JSON_DATA"], ["DB_BACKUP", JSON.stringify(DB)]];
       const csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
       const link = document.createElement("a");
       link.setAttribute("href", encodeURI(csvContent));
@@ -562,8 +624,7 @@
           const dataLine = lines.find(l => l.startsWith('"DB_BACKUP"'));
           if (!dataLine) return alert("ശരിയായ ബാക്കപ്പ് CSV ഫയൽ അല്ല!");
           const jsonStr = dataLine.split(/,(.+)/)[1].trim().replace(/^"|"$/g, "").replace(/""/g, '"');
-          const parsed = JSON.parse(jsonStr);
-          DB = parsed;
+          DB = JSON.parse(jsonStr);
           if (DB.collection2) localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
           alert("CSV ഡാറ്റ വിജയകരമായി Restore ചെയ്തു!");
           renderSettingsPage(document.getElementById("pageContent"));
@@ -652,12 +713,9 @@
     function renderIncomePage(box) {
       const incHeads = DB.heads.filter(h => h.Type === "Income").map(h => h.HeadName);
       if (!incHeads.includes("Treasurer")) incHeads.push("Treasurer");
-
       const filtered = getFilteredSorted("Income");
       const totalAmt = filtered.reduce((s, r) => s + Number(r.Amount || 0), 0);
-      const totalExclTreasurer = filtered
-        .filter(r => !isTreasurerHead(r))
-        .reduce((s, r) => s + Number(r.Amount || 0), 0);
+      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + Number(r.Amount || 0), 0);
       const headSummary = getHeadWiseSummary(filtered);
 
       box.innerHTML = `
@@ -668,7 +726,6 @@
             <input type="month" value="${SELECTED_MONTH}" onchange="SELECTED_MONTH=this.value; renderIncomePage(document.getElementById('pageContent'))" class="border p-2 rounded-lg text-sm">
           </div>
         </div>
-
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-center">
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
             <div class="text-sm text-emerald-700 font-semibold">Total Income (${SELECTED_MONTH || 'All'})</div>
@@ -679,7 +736,6 @@
             <div class="text-3xl font-bold text-teal-800">₹${totalExclTreasurer.toFixed(2)}</div>
           </div>
         </div>
-
         <form onsubmit="saveIncome(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5 bg-slate-50 p-4 rounded-xl border">
           <input type="hidden" id="incEditId">
           <input type="date" id="incDate" required class="border p-2 rounded">
@@ -695,7 +751,6 @@
             <option value="Treasurer (Hand)">Treasurer (Hand)</option>
             <option value="Treasurer (A/c)">Treasurer (A/c)</option>
           </select>
-          
           <div id="variExtra" class="hidden md:col-span-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg space-y-2">
             <div>
               <label class="block text-xs font-bold text-emerald-800 mb-1">വീട് നമ്പർ (House No) തിരഞ്ഞെടുക്കുക:</label>
@@ -706,20 +761,17 @@
             </div>
             <div id="pendingYearsBox" class="text-sm text-slate-600"></div>
           </div>
-
           <div class="flex gap-2 md:col-span-3">
             <button type="submit" id="incSubmitBtn" class="flex-1 bg-emerald-600 text-white py-2 rounded font-semibold">Save Income</button>
             <button type="button" onclick="resetIncomeForm()" id="incCancelBtn" class="hidden bg-slate-400 text-white px-3 rounded">Cancel</button>
           </div>
         </form>
-
         <div class="flex flex-wrap gap-2 mb-3">
           <button onclick="exportDayWiseExcel('Income_DayWise_${SELECTED_MONTH}', 'Income')" class="bg-green-700 text-white px-3 py-1.5 rounded text-sm">Day-wise Excel</button>
           <button onclick="viewDayWisePDF('Income Day-wise (${SELECTED_MONTH})', 'Income')" class="bg-red-600 text-white px-3 py-1.5 rounded text-sm">Day-wise PDF View</button>
           <button onclick="exportHeadWiseExcel('Income_HeadWise_${SELECTED_MONTH}', 'Income')" class="bg-teal-700 text-white px-3 py-1.5 rounded text-sm">Head-wise Excel (6 Cols)</button>
           <button onclick="viewHeadWisePDF('Income Head-wise (${SELECTED_MONTH})', 'Income')" class="bg-rose-700 text-white px-3 py-1.5 rounded text-sm">Head-wise PDF View (6 Cols)</button>
         </div>
-
         <h4 class="font-bold text-md mb-2">Day-wise Income Details</h4>
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
           <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Rec No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Head</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr></thead>
@@ -741,7 +793,6 @@
             </td>
           </tr>`).join("") : `<tr><td colspan="7" class="text-center p-4 text-slate-400">ഈ മാസം വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}</tbody>
         </table></div>
-
         <h4 class="font-bold text-md mb-2">Head-wise Income Summary</h4>
         <div class="overflow-x-auto max-w-md"><table class="w-full text-sm border">
           <thead class="bg-emerald-50"><tr><th class="border p-2 text-left">Head</th><th class="border p-2 text-right">Total Amount</th></tr></thead>
@@ -763,23 +814,13 @@
     function renderPendingYearsCheckboxes() {
       const houseNo = document.getElementById("incHouse").value;
       const container = document.getElementById("pendingYearsBox");
-      if (!houseNo) {
-        container.innerHTML = `<span class="text-slate-500">Pending വർഷങ്ങൾ കാണാൻ വീട് നമ്പർ തിരഞ്ഞെടുക്കുക.</span>`;
-        return;
-      }
+      if (!houseNo) { container.innerHTML = `<span class="text-slate-500">Pending വർഷങ്ങൾ കാണാൻ വീട് നമ്പർ തിരഞ്ഞെടുക്കുക.</span>`; return; }
       const row = DB.varisankhya.rows.find(r => String(r.HouseNo) === String(houseNo));
-      if (!row) {
-        container.innerHTML = `<span class="text-red-500">വിവരങ്ങൾ ലഭ്യമല്ല.</span>`;
-        return;
-      }
+      if (!row) { container.innerHTML = `<span class="text-red-500">വിവരങ്ങൾ ലഭ്യമല്ല.</span>`; return; }
       const nameInput = document.getElementById("incName");
       if (!nameInput.value.trim()) nameInput.value = row.Name;
-
       const pendingYears = DB.varisankhya.years.filter(y => row.status[y] !== "Paid");
-      if (!pendingYears.length) {
-        container.innerHTML = `<span class="text-green-700 font-semibold">ഈ വീട്ടിൽ Pending വരിസംഖ്യ ഇല്ല (എല്ലാം Paid ആണ്).</span>`;
-        return;
-      }
+      if (!pendingYears.length) { container.innerHTML = `<span class="text-green-700 font-semibold">ഈ വീട്ടിൽ Pending വരിസംഖ്യ ഇല്ല (എല്ലാം Paid ആണ്).</span>`; return; }
       container.innerHTML = `
         <div class="text-xs font-bold text-red-700 mb-1.5">Pending വർഷങ്ങൾ (Paid ആക്കേണ്ടവ ടിക് ചെയ്യുക):</div>
         <div class="flex flex-wrap gap-3">
@@ -801,17 +842,14 @@
       document.getElementById("incRec").value = r.ReceiptNo || "";
       document.getElementById("incName").value = r.Name;
       document.getElementById("incDesc").value = r.Description || "";
-
       const isTr = String(r.Head || "").trim().startsWith("Treasurer");
       document.getElementById("incHead").value = isTr ? "Treasurer" : r.Head;
       document.getElementById("incAmt").value = r.Amount;
       if (r.HouseNo) document.getElementById("incHouse").value = r.HouseNo;
-
       if (isTr) {
         const accVal = (r.Head === "Treasurer (Hand)" || r.Head === "Treasurer (A/c)") ? r.Head : r.AccountType;
         if (accVal) document.getElementById("incAcc").value = accVal;
       }
-
       toggleIncExtraFields();
       document.getElementById("incSubmitBtn").innerText = "Update Income";
       document.getElementById("incCancelBtn").classList.remove("hidden");
@@ -831,37 +869,22 @@
       const headVal = document.getElementById("incHead").value;
       const accVal = document.getElementById("incAcc").value;
       const finalHead = (headVal === "Treasurer" && accVal) ? accVal : headVal;
-
       const isVari = isVarisankhyaHead(headVal);
       const houseNo = isVari ? document.getElementById("incHouse").value : "";
-      const yrs = isVari
-        ? Array.from(document.querySelectorAll('input[name="incVariYear"]:checked')).map(cb => cb.value)
-        : [];
-
+      const yrs = isVari ? Array.from(document.querySelectorAll('input[name="incVariYear"]:checked')).map(cb => cb.value) : [];
       const descInput = document.getElementById("incDesc").value;
-      const finalDesc = (isVari && yrs.length && !descInput.includes(yrs[0]))
-        ? `${descInput ? descInput + ' ' : ''}(${houseNo}: ${yrs.join(", ")})`
-        : descInput;
+      const finalDesc = (isVari && yrs.length && !descInput.includes(yrs[0])) ? `${descInput ? descInput + ' ' : ''}(${houseNo}: ${yrs.join(", ")})` : descInput;
 
       const res = await apiCall({
         action: editId ? "updateIncome" : "addIncome",
-        id: editId,
-        date: document.getElementById("incDate").value,
-        receiptNo: document.getElementById("incRec").value.trim(),
-        name: document.getElementById("incName").value,
-        description: finalDesc,
-        head: finalHead,
-        amount: document.getElementById("incAmt").value,
-        accountType: headVal === "Treasurer" ? accVal : "",
-        houseNo: houseNo,
-        financialYear: yrs
+        id: editId, date: document.getElementById("incDate").value, receiptNo: document.getElementById("incRec").value.trim(),
+        name: document.getElementById("incName").value, description: finalDesc, head: finalHead,
+        amount: document.getElementById("incAmt").value, accountType: headVal === "Treasurer" ? accVal : "",
+        houseNo: houseNo, financialYear: yrs
       });
-
       if (res.success) {
         if (isVari && houseNo && yrs.length) {
-          for (const yr of yrs) {
-            await apiCall({ action: "updateVarisankhya", houseNo, year: yr, status: "Paid" });
-          }
+          for (const yr of yrs) await apiCall({ action: "updateVarisankhya", houseNo, year: yr, status: "Paid" });
         }
         await loadAllData();
         renderIncomePage(document.getElementById("pageContent"));
@@ -872,12 +895,9 @@
     function renderExpensePage(box) {
       const expHeads = DB.heads.filter(h => h.Type === "Expense").map(h => h.HeadName);
       if (!expHeads.includes("Treasurer")) expHeads.push("Treasurer");
-
       const filtered = getFilteredSorted("Expense");
       const totalAmt = filtered.reduce((s, r) => s + Number(r.Amount || 0), 0);
-      const totalExclTreasurer = filtered
-        .filter(r => !isTreasurerHead(r))
-        .reduce((s, r) => s + Number(r.Amount || 0), 0);
+      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + Number(r.Amount || 0), 0);
       const headSummary = getHeadWiseSummary(filtered);
 
       box.innerHTML = `
@@ -888,7 +908,6 @@
             <input type="month" value="${SELECTED_MONTH}" onchange="SELECTED_MONTH=this.value; renderExpensePage(document.getElementById('pageContent'))" class="border p-2 rounded-lg text-sm">
           </div>
         </div>
-
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-center">
           <div class="bg-red-50 border border-red-200 rounded-xl p-4">
             <div class="text-sm text-red-700 font-semibold">Total Expense (${SELECTED_MONTH || 'All'})</div>
@@ -899,7 +918,6 @@
             <div class="text-3xl font-bold text-orange-800">₹${totalExclTreasurer.toFixed(2)}</div>
           </div>
         </div>
-
         <form onsubmit="saveExpense(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5 bg-slate-50 p-4 rounded-xl border">
           <input type="hidden" id="expEditId">
           <input type="date" id="expDate" required class="border p-2 rounded">
@@ -920,14 +938,12 @@
             <button type="button" onclick="resetExpenseForm()" id="expCancelBtn" class="hidden bg-slate-400 text-white px-3 rounded">Cancel</button>
           </div>
         </form>
-
         <div class="flex flex-wrap gap-2 mb-3">
           <button onclick="exportDayWiseExcel('Expense_DayWise_${SELECTED_MONTH}', 'Expense')" class="bg-green-700 text-white px-3 py-1.5 rounded text-sm">Day-wise Excel</button>
           <button onclick="viewDayWisePDF('Expense Day-wise (${SELECTED_MONTH})', 'Expense')" class="bg-red-600 text-white px-3 py-1.5 rounded text-sm">Day-wise PDF View</button>
           <button onclick="exportHeadWiseExcel('Expense_HeadWise_${SELECTED_MONTH}', 'Expense')" class="bg-teal-700 text-white px-3 py-1.5 rounded text-sm">Head-wise Excel (6 Cols)</button>
           <button onclick="viewHeadWisePDF('Expense Head-wise (${SELECTED_MONTH})', 'Expense')" class="bg-rose-700 text-white px-3 py-1.5 rounded text-sm">Head-wise PDF View (6 Cols)</button>
         </div>
-
         <h4 class="font-bold text-md mb-2">Day-wise Expense Details</h4>
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
           <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Vou No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Head</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr></thead>
@@ -946,7 +962,6 @@
             </td>
           </tr>`).join("") : `<tr><td colspan="7" class="text-center p-4 text-slate-400">ഈ മാസം വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}</tbody>
         </table></div>
-
         <h4 class="font-bold text-md mb-2">Head-wise Expense Summary</h4>
         <div class="overflow-x-auto max-w-md"><table class="w-full text-sm border">
           <thead class="bg-red-50"><tr><th class="border p-2 text-left">Head</th><th class="border p-2 text-right">Total Amount</th></tr></thead>
@@ -992,13 +1007,9 @@
       const headVal = document.getElementById("expHead").value;
       const res = await apiCall({
         action: editId ? "updateExpense" : "addExpense",
-        id: editId,
-        date: document.getElementById("expDate").value,
-        voucherNo: document.getElementById("expVou").value.trim(),
-        name: document.getElementById("expName").value,
-        description: document.getElementById("expDesc").value,
-        head: headVal,
-        amount: document.getElementById("expAmt").value,
+        id: editId, date: document.getElementById("expDate").value, voucherNo: document.getElementById("expVou").value.trim(),
+        name: document.getElementById("expName").value, description: document.getElementById("expDesc").value,
+        head: headVal, amount: document.getElementById("expAmt").value,
         accountType: headVal === "Treasurer" ? document.getElementById("expAcc").value : ""
       });
       if (res.success) { await loadAllData(); renderExpensePage(document.getElementById("pageContent")); }
@@ -1025,38 +1036,22 @@
       const exp = DB.expense.filter(r => String(r.Date).startsWith(m));
       const totInc = inc.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const totExp = exp.reduce((a, b) => a + Number(b.Amount || 0), 0);
-
       const totIncExclTr = inc.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
       const totExpExclTr = exp.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
       const balExclTr = totIncExclTr - totExpExclTr;
-
       const isHand = (r) => formatHeadDisplay(r) === "Treasurer (Hand)";
       const isBank = (r) => formatHeadDisplay(r) === "Treasurer (A/c)";
-
-      const trExpHand = DB.expense.filter(isHand);
-      const trExpBank = DB.expense.filter(isBank);
+      const trExpHand = DB.expense.filter(isHand), trExpBank = DB.expense.filter(isBank);
       const trExpHandTot = trExpHand.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const trExpBankTot = trExpBank.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const trExpGrand = trExpHandTot + trExpBankTot;
-
-      const trIncHand = DB.income.filter(isHand);
-      const trIncBank = DB.income.filter(isBank);
+      const trIncHand = DB.income.filter(isHand), trIncBank = DB.income.filter(isBank);
       const trIncHandTot = trIncHand.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const trIncBankTot = trIncBank.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const trIncGrand = trIncHandTot + trIncBankTot;
-
-      const grossHand = trExpHandTot - trIncHandTot;
-      const grossBank = trExpBankTot - trIncBankTot;
-      const grossGrand = trExpGrand - trIncGrand;
-
+      const grossHand = trExpHandTot - trIncHandTot, grossBank = trExpBankTot - trIncBankTot, grossGrand = trExpGrand - trIncGrand;
       const buildListRows = (arr, refKey) => arr.length
-        ? arr.map(r => `<tr>
-            <td class="border p-1.5 whitespace-nowrap">${formatDate(r.Date)}</td>
-            <td class="border p-1.5">${r[refKey] || ""}</td>
-            <td class="border p-1.5">${r.Name || ""}</td>
-            <td class="border p-1.5">${r.Description || ""}</td>
-            <td class="border p-1.5 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-          </tr>`).join("")
+        ? arr.map(r => `<tr><td class="border p-1.5 whitespace-nowrap">${formatDate(r.Date)}</td><td class="border p-1.5">${r[refKey] || ""}</td><td class="border p-1.5">${r.Name || ""}</td><td class="border p-1.5">${r.Description || ""}</td><td class="border p-1.5 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td></tr>`).join("")
         : `<tr><td colspan="5" class="text-center p-2 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`;
 
       document.getElementById("monthlyReport").innerHTML = `
@@ -1065,45 +1060,18 @@
           <div class="p-3 bg-red-100 rounded-xl"><div class="text-xs">Total Expense (${m})</div><div class="text-xl font-bold">₹${totExp.toFixed(2)}</div></div>
           <div class="p-3 bg-blue-100 rounded-xl"><div class="text-xs">Balance (${m})</div><div class="text-xl font-bold">₹${(totInc - totExp).toFixed(2)}</div></div>
         </div>
-
         <div class="border rounded-xl p-4 bg-red-50/40 mb-5 space-y-4">
           <h4 class="font-bold text-red-800 text-md">Treasurer Expense (Hand & A/c)</h4>
-          <div>
-            <h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Expense</h5>
-            <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
-              <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>${buildListRows(trExpHand, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trExpHandTot.toFixed(2)}</td></tr></tbody>
-            </table></div>
-          </div>
-          <div>
-            <h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Expense</h5>
-            <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
-              <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>${buildListRows(trExpBank, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trExpBankTot.toFixed(2)}</td></tr></tbody>
-            </table></div>
-          </div>
+          <div><h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Expense</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trExpHand, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trExpHandTot.toFixed(2)}</td></tr></tbody></table></div></div>
+          <div><h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Expense</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trExpBank, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trExpBankTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div class="bg-red-100 border border-red-200 rounded-lg p-3 text-right font-bold text-red-900">Treasurer Expense Grand Total: ₹${trExpGrand.toFixed(2)}</div>
         </div>
-
         <div class="border rounded-xl p-4 bg-emerald-50/40 mb-5 space-y-4">
           <h4 class="font-bold text-emerald-800 text-md">Treasurer Income (Hand & A/c)</h4>
-          <div>
-            <h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Income</h5>
-            <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
-              <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>${buildListRows(trIncHand, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trIncHandTot.toFixed(2)}</td></tr></tbody>
-            </table></div>
-          </div>
-          <div>
-            <h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Income</h5>
-            <div class="overflow-x-auto bg-white"><table class="w-full text-xs border">
-              <thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead>
-              <tbody>${buildListRows(trIncBank, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trIncBankTot.toFixed(2)}</td></tr></tbody>
-            </table></div>
-          </div>
+          <div><h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Income</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trIncHand, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trIncHandTot.toFixed(2)}</td></tr></tbody></table></div></div>
+          <div><h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Income</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trIncBank, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trIncBankTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div class="bg-emerald-100 border border-emerald-200 rounded-lg p-3 text-right font-bold text-emerald-900">Treasurer Income Grand Total: ₹${trIncGrand.toFixed(2)}</div>
         </div>
-
         <div class="p-4 border-2 border-blue-300 rounded-xl bg-blue-50">
           <h4 class="font-bold text-blue-900 text-md mb-3">Gross Treasurer Balance (Expense - Income)</h4>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-center">
@@ -1112,27 +1080,17 @@
             <div class="bg-blue-700 text-white rounded-lg p-3"><div class="text-xs font-semibold">Gross Total Balance</div><div class="text-xl font-bold">₹${grossGrand.toFixed(2)}</div></div>
           </div>
         </div>
-
         <div class="mt-5 p-4 border-2 border-emerald-300 rounded-xl bg-emerald-50/60">
           <h4 class="font-bold text-emerald-900 text-md mb-3 text-center">Summary (Treasurer Head ഒഴികെ — ${m})</h4>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-center mb-3">
-            <div class="bg-white border border-emerald-200 rounded-lg p-3">
-              <div class="text-xs font-semibold text-slate-600">Total Income (Treasurer ഒഴികെ)</div>
-              <div class="text-2xl font-bold text-emerald-700">₹${totIncExclTr.toFixed(2)}</div>
-            </div>
-            <div class="bg-white border border-red-200 rounded-lg p-3">
-              <div class="text-xs font-semibold text-slate-600">Total Expense (Treasurer ഒഴികെ)</div>
-              <div class="text-2xl font-bold text-red-700">₹${totExpExclTr.toFixed(2)}</div>
-            </div>
+            <div class="bg-white border border-emerald-200 rounded-lg p-3"><div class="text-xs font-semibold text-slate-600">Total Income (Treasurer ഒഴികെ)</div><div class="text-2xl font-bold text-emerald-700">₹${totIncExclTr.toFixed(2)}</div></div>
+            <div class="bg-white border border-red-200 rounded-lg p-3"><div class="text-xs font-semibold text-slate-600">Total Expense (Treasurer ഒഴികെ)</div><div class="text-2xl font-bold text-red-700">₹${totExpExclTr.toFixed(2)}</div></div>
           </div>
-          <div class="bg-emerald-700 text-white rounded-lg p-3 text-center">
-            <div class="text-xs font-semibold">Balance (Income - Expense)</div>
-            <div class="text-2xl font-bold">₹${balExclTr.toFixed(2)}</div>
-          </div>
+          <div class="bg-emerald-700 text-white rounded-lg p-3 text-center"><div class="text-xs font-semibold">Balance (Income - Expense)</div><div class="text-2xl font-bold">₹${balExclTr.toFixed(2)}</div></div>
         </div>`;
     }
 
-    // 5. THARLIYA ACCOUNT
+    // 5. THARLIYA ACCOUNT (WITH ROW DISPLAY/UNDISPLAY & SUMMARY DISPLAY/UNDISPLAY)
     function renderTharliyaPage(box) {
       const sortByDate = (a, b) => String(a.Date || "").localeCompare(String(b.Date || ""));
       const incRows = DB.tharliya.filter(r => r.Type !== "Expense").sort(sortByDate);
@@ -1140,6 +1098,7 @@
 
       const paidTot = incRows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const unpaidTot = incRows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const totalInc = paidTot + unpaidTot;
       const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const balance = paidTot - expTot;
 
@@ -1155,11 +1114,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-3 mb-6 text-center">
-          <div class="p-3 bg-green-100 rounded-xl border border-green-200">Total Paid Amount<br><b class="text-xl text-green-800">₹${paidTot.toFixed(2)}</b></div>
-          <div class="p-3 bg-red-100 rounded-xl border border-red-200">Total Expense<br><b class="text-xl text-red-800">₹${expTot.toFixed(2)}</b></div>
-          <div class="p-3 bg-blue-100 rounded-xl border border-blue-200">Balance<br><b class="text-xl text-blue-800">₹${balance.toFixed(2)}</b></div>
-        </div>
+        ${renderAdminSummaryControl("tharliya", "tharliya", { total: totalInc, expense: expTot, balance, paid: paidTot, unpaid: unpaidTot })}
 
         <h4 class="font-bold text-emerald-700 mb-2">1. തർളിയ വരവുകൾ (Income - Date-wise)</h4>
         <form onsubmit="saveTharliyaIncome(event)" class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4 bg-emerald-50 p-3 rounded-xl border border-emerald-200">
@@ -1223,21 +1178,27 @@
         <div class="overflow-x-auto">
           <table class="w-full text-sm border">
             <thead class="bg-slate-100">
-              <tr><th class="border p-2">Date</th><th class="border p-2">Voucher No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr>
+              <tr><th class="border p-2">Date</th><th class="border p-2">Voucher No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Amount</th><th class="border p-2 text-center">Display</th><th class="border p-2">Action</th></tr>
             </thead>
             <tbody>
-              ${expRows.length ? expRows.map(r => `<tr>
-                <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                <td class="border p-2">${r.ReceiptNo || r.VoucherNo || ""}</td>
-                <td class="border p-2">${r.Name}</td>
-                <td class="border p-2">${r.Description || ""}</td>
-                <td class="border p-2 font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                <td class="border p-2 whitespace-nowrap">
-                  <button onclick="editTharliyaExpense('${r.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
-                  <button onclick="deleteTharliyaRow('${r.ID}')" class="text-red-600 font-semibold">Delete</button>
-                </td>
-              </tr>`).join("") : `<tr><td colspan="6" class="text-center p-4 text-slate-400">ചെലവ് വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
-              <tr class="bg-red-50 font-bold text-red-800"><td colspan="4" class="border p-2 text-right">Total Expense</td><td colspan="2" class="border p-2">₹${expTot.toFixed(2)}</td></tr>
+              ${expRows.length ? expRows.map(r => {
+                const isDisp = String(r.Display).toLowerCase() === "display";
+                return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
+                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2">${r.ReceiptNo || r.VoucherNo || ""}</td>
+                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2">${r.Description || ""}</td>
+                  <td class="border p-2 font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-center">
+                    <button onclick="toggleTharliyaDisplay('${r.ID}','${isDisp ? 'UnDisplay' : 'Display'}')" class="text-xs font-semibold px-2 py-1 rounded text-white ${isDisp ? 'bg-blue-600' : 'bg-amber-500'}">${isDisp ? 'Display' : 'UnDisplay'}</button>
+                  </td>
+                  <td class="border p-2 whitespace-nowrap">
+                    <button onclick="editTharliyaExpense('${r.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
+                    <button onclick="deleteTharliyaRow('${r.ID}')" class="text-red-600 font-semibold">Delete</button>
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" class="text-center p-4 text-slate-400">ചെലവ് വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
+              <tr class="bg-red-50 font-bold text-red-800"><td colspan="4" class="border p-2 text-right">Total Expense</td><td colspan="3" class="border p-2">₹${expTot.toFixed(2)}</td></tr>
             </tbody>
           </table>
         </div>`;
@@ -1261,15 +1222,10 @@
       const editId = document.getElementById("thIncEditId").value;
       const res = await apiCall({
         action: editId ? "updateTharliya" : "addTharliya",
-        id: editId,
-        type: "Income",
-        date: document.getElementById("thIncDate").value,
-        receiptNo: document.getElementById("thIncRec").value.trim(),
-        name: document.getElementById("thIncName").value,
-        description: document.getElementById("thIncDesc").value,
-        amount: document.getElementById("thIncAmt").value,
-        status: "Unpaid",
-        display: "UnDisplay"
+        id: editId, type: "Income", date: document.getElementById("thIncDate").value,
+        receiptNo: document.getElementById("thIncRec").value.trim(), name: document.getElementById("thIncName").value,
+        description: document.getElementById("thIncDesc").value, amount: document.getElementById("thIncAmt").value,
+        status: "Unpaid", display: "UnDisplay"
       });
       if (res.success) { await loadAllData(); renderTharliyaPage(document.getElementById("pageContent")); }
     }
@@ -1292,15 +1248,10 @@
       const editId = document.getElementById("thExpEditId").value;
       const res = await apiCall({
         action: editId ? "updateTharliya" : "addTharliya",
-        id: editId,
-        type: "Expense",
-        date: document.getElementById("thExpDate").value,
-        receiptNo: document.getElementById("thExpVou").value.trim(),
-        name: document.getElementById("thExpName").value,
-        description: document.getElementById("thExpDesc").value,
-        amount: document.getElementById("thExpAmt").value,
-        status: "Paid",
-        display: "UnDisplay"
+        id: editId, type: "Expense", date: document.getElementById("thExpDate").value,
+        receiptNo: document.getElementById("thExpVou").value.trim(), name: document.getElementById("thExpName").value,
+        description: document.getElementById("thExpDesc").value, amount: document.getElementById("thExpAmt").value,
+        status: "Paid", display: "UnDisplay"
       });
       if (res.success) { await loadAllData(); renderTharliyaPage(document.getElementById("pageContent")); }
     }
@@ -1328,7 +1279,6 @@
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
       box.style.backgroundImage = POSTER_CONFIG.backgroundImage ? `url('${POSTER_CONFIG.backgroundImage}')` : POSTER_CONFIG.backgroundColor;
-
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "തർളിയ രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
@@ -1341,23 +1291,61 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL
+    // 6. RELIEF CELL (MEMBER VIEW: SHOWS ONLY DISPLAYED SUMMARIES & EXPENSES FROM THARLIYA, COLLECTION 1, COLLECTION 2)
     function renderReliefCellPage(box) {
       const vis = getMemberPageVisibility();
-      const displayed = DB.tharliya.filter(r => r.Type !== "Expense" && String(r.Display).toLowerCase() === "display");
-      const totAmt = displayed.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thVis = getSummaryVisibility("tharliya");
+      const c1Vis = getSummaryVisibility("collection1");
+      const c2Vis = getSummaryVisibility("collection2");
+
+      // Tharliya Income & Expenses (Displayed)
+      const thIncAll = DB.tharliya.filter(r => r.Type !== "Expense");
+      const thIncDisp = thIncAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const thPaidTot = thIncAll.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thUnpaidTot = thIncAll.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thTotal = thPaidTot + thUnpaidTot;
+      const thExpAll = DB.tharliya.filter(r => r.Type === "Expense");
+      const thExpDisp = thExpAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const thExpTot = thExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thBal = thPaidTot - thExpTot;
+
+      const buildSummaryCards = (sVis, stats) => {
+        const list = [
+          sVis.total   ? `<div class="p-3 bg-slate-100 border border-slate-200 rounded-xl"><div class="text-xs font-semibold text-slate-600">Total Amount</div><div class="text-xl font-bold text-slate-800">₹${stats.total.toFixed(2)}</div></div>` : '',
+          sVis.expense ? `<div class="p-3 bg-red-50 border border-red-200 rounded-xl"><div class="text-xs font-semibold text-red-700">Total Expense</div><div class="text-xl font-bold text-red-800">₹${stats.expense.toFixed(2)}</div></div>` : '',
+          sVis.balance ? `<div class="p-3 bg-blue-50 border border-blue-200 rounded-xl"><div class="text-xs font-semibold text-blue-700">Balance</div><div class="text-xl font-bold text-blue-800">₹${stats.balance.toFixed(2)}</div></div>` : '',
+          sVis.paid    ? `<div class="p-3 bg-green-50 border border-green-200 rounded-xl"><div class="text-xs font-semibold text-green-700">Total Paid Amount</div><div class="text-xl font-bold text-green-800">₹${stats.paid.toFixed(2)}</div></div>` : '',
+          sVis.unpaid  ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl"><div class="text-xs font-semibold text-amber-700">Unpaid Amount</div><div class="text-xl font-bold text-amber-800">₹${stats.unpaid.toFixed(2)}</div></div>` : ''
+        ].filter(Boolean);
+        return list.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-4 text-center">${list.join("")}</div>` : '';
+      };
+
+      // Collection 1 & 2 Displayed Expenses
+      const c1Rows = DB.collection1 || [];
+      const c1Paid = c1Rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const c1Unpaid = c1Rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const c1ExpAll = getLocalExpenses("collection1");
+      const c1ExpDisp = c1ExpAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const c1ExpTot = c1ExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
+
+      const c2Rows = DB.collection2 || [];
+      const c2Paid = c2Rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const c2Unpaid = c2Rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const c2ExpAll = getLocalExpenses("collection2");
+      const c2ExpDisp = c2ExpAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const c2ExpTot = c2ExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-3">തർളിയ റിലീഫ് സെൽ</h3>
-        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 text-center">
-          <div class="text-sm text-emerald-700 font-semibold">Total Amount</div>
-          <div class="text-3xl font-bold text-emerald-800">₹${totAmt.toFixed(2)}</div>
-        </div>
-        <div class="overflow-x-auto">
+        <h3 class="text-lg font-bold mb-4">തർളിയ റിലീഫ് സെൽ</h3>
+
+        ${buildSummaryCards(thVis, { total: thTotal, expense: thExpTot, balance: thBal, paid: thPaidTot, unpaid: thUnpaidTot })}
+
+        <h4 class="font-bold text-emerald-700 mb-2">1. തർളിയ വരവുകൾ (Display ചെയ്തവ)</h4>
+        <div class="overflow-x-auto mb-6">
           <table class="w-full text-sm border">
             <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
             <tbody>
-              ${displayed.length ? displayed.map(r => `<tr>
+              ${thIncDisp.length ? thIncDisp.map(r => `<tr>
                 <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                 <td class="border p-2">${r.Name}</td>
                 <td class="border p-2">${r.Description || ""}</td>
@@ -1366,14 +1354,49 @@
             </tbody>
           </table>
         </div>
+
+        ${thExpDisp.length ? `
+          <h4 class="font-bold text-red-700 mb-2">2. തർളിയ ചെലവുകൾ (Display ചെയ്തവ)</h4>
+          <div class="overflow-x-auto mb-6">
+            <table class="w-full text-sm border">
+              <thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
+              <tbody>
+                ${thExpDisp.map(r => `<tr>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2">${r.Description || ""}</td>
+                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        ${c1ExpDisp.length || Object.values(c1Vis).some(Boolean) ? `
+          <div class="border-t pt-5 mt-5">
+            <h4 class="font-bold text-emerald-800 mb-2">കളക്ഷൻ 1 — Summary & ചെലവുകൾ</h4>
+            ${buildSummaryCards(c1Vis, { total: c1Paid + c1Unpaid, expense: c1ExpTot, balance: c1Paid - c1ExpTot, paid: c1Paid, unpaid: c1Unpaid })}
+            ${c1ExpDisp.length ? `<div class="overflow-x-auto mb-4"><table class="w-full text-sm border"><thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead><tbody>${c1ExpDisp.map(r => `<tr><td class="border p-2">${formatDate(r.Date)}</td><td class="border p-2">${r.Name}</td><td class="border p-2">${r.Description || ''}</td><td class="border p-2 text-right font-semibold">₹${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table></div>` : ''}
+          </div>
+        ` : ''}
+
+        ${c2ExpDisp.length || Object.values(c2Vis).some(Boolean) ? `
+          <div class="border-t pt-5 mt-5">
+            <h4 class="font-bold text-emerald-800 mb-2">കളക്ഷൻ 2 — Summary & ചെലവുകൾ</h4>
+            ${buildSummaryCards(c2Vis, { total: c2Paid + c2Unpaid, expense: c2ExpTot, balance: c2Paid - c2ExpTot, paid: c2Paid, unpaid: c2Unpaid })}
+            ${c2ExpDisp.length ? `<div class="overflow-x-auto mb-4"><table class="w-full text-sm border"><thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead><tbody>${c2ExpDisp.map(r => `<tr><td class="border p-2">${formatDate(r.Date)}</td><td class="border p-2">${r.Name}</td><td class="border p-2">${r.Description || ''}</td><td class="border p-2 text-right font-semibold">₹${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table></div>` : ''}
+          </div>
+        ` : ''}
+
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7 & 8. UNIFIED COLLECTION 1 & COLLECTION 2 PAGE
+    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE (WITH SUMMARY CONTROLS & EXPENSE ENTRY)
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
       const rows = DB[key] || [];
+      const expRows = getLocalExpenses(key);
       const isDisplayed = (r) => String(r.Display).toLowerCase() === "display";
 
       if (SESSION.role !== "Admin") {
@@ -1404,19 +1427,18 @@
         return;
       }
 
-      const totalAmt = rows.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const displayTot = rows.filter(isDisplayed).reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const unDisplayTot = rows.filter(r => !isDisplayed(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const totalAmt = paidTot + unpaidTot;
+      const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const balance = paidTot - expTot;
 
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-3">${title}</h3>
-        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 text-center">
-          <div class="text-sm text-emerald-700 font-semibold">Total</div>
-          <div class="text-3xl font-bold text-emerald-800">₹${totalAmt.toFixed(2)}</div>
-        </div>
 
+        ${renderAdminSummaryControl(key, key, { total: totalAmt, expense: expTot, balance, paid: paidTot, unpaid: unpaidTot })}
+
+        <h4 class="font-bold text-emerald-700 mb-2">1. ${title} വരവുകൾ (Income)</h4>
         <form onsubmit="saveCollection(event, ${num})" class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-5 bg-slate-50 p-4 rounded-xl border">
           <input type="hidden" id="cEditId_${num}">
           <input type="date" id="cDate_${num}" required class="border p-2 rounded bg-white">
@@ -1428,7 +1450,7 @@
           </div>
         </form>
 
-        <div class="overflow-x-auto mb-4">
+        <div class="overflow-x-auto mb-8">
           <table class="w-full text-sm border">
             <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Name</th><th class="border p-2 text-right">Amount</th><th class="border p-2 text-center">Status</th><th class="border p-2 text-center">Display</th><th class="border p-2">Action</th></tr></thead>
             <tbody>
@@ -1454,12 +1476,102 @@
           </table>
         </div>
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-          <div class="p-3 bg-green-100 rounded-xl border border-green-200"><div class="text-xs font-semibold text-green-700">Paid Total</div><div class="text-lg font-bold text-green-800">₹${paidTot.toFixed(2)}</div></div>
-          <div class="p-3 bg-red-100 rounded-xl border border-red-200"><div class="text-xs font-semibold text-red-700">Unpaid Total</div><div class="text-lg font-bold text-red-800">₹${unpaidTot.toFixed(2)}</div></div>
-          <div class="p-3 bg-blue-100 rounded-xl border border-blue-200"><div class="text-xs font-semibold text-blue-700">Display Total</div><div class="text-lg font-bold text-blue-800">₹${displayTot.toFixed(2)}</div></div>
-          <div class="p-3 bg-amber-100 rounded-xl border border-amber-200"><div class="text-xs font-semibold text-amber-700">UnDisplay Total</div><div class="text-lg font-bold text-amber-800">₹${unDisplayTot.toFixed(2)}</div></div>
+        <h4 class="font-bold text-red-700 mb-2">2. ${title} ചെലവുകൾ (Expense)</h4>
+        <form onsubmit="saveCollectionExpense(event, ${num})" class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4 bg-red-50 p-3 rounded-xl border border-red-200">
+          <input type="hidden" id="ceEditId_${num}">
+          <input type="date" id="ceDate_${num}" required class="border p-2 rounded bg-white">
+          <input type="text" id="ceVou_${num}" placeholder="Voucher No (നിർബന്ധമില്ല)" class="border p-2 rounded bg-white">
+          <input type="text" id="ceName_${num}" placeholder="Name *" required class="border p-2 rounded bg-white">
+          <input type="text" id="ceDesc_${num}" placeholder="വിവരണം" class="border p-2 rounded bg-white">
+          <input type="number" step="0.01" id="ceAmt_${num}" placeholder="Amount *" required class="border p-2 rounded bg-white">
+          <div class="flex gap-1">
+            <button type="submit" id="ceSubmitBtn_${num}" class="flex-1 bg-red-600 text-white rounded font-semibold text-sm py-2">Save</button>
+            <button type="button" id="ceCancelBtn_${num}" onclick="renderCollectionPage(document.getElementById('pageContent'), ${num})" class="hidden bg-slate-400 text-white px-2 rounded text-xs">X</button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border">
+            <thead class="bg-slate-100">
+              <tr><th class="border p-2">Date</th><th class="border p-2">Voucher No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2 text-right">Amount</th><th class="border p-2 text-center">Display</th><th class="border p-2">Action</th></tr>
+            </thead>
+            <tbody>
+              ${expRows.length ? expRows.map(r => {
+                const isDisp = String(r.Display).toLowerCase() === "display";
+                return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
+                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2">${r.VoucherNo || ""}</td>
+                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2">${r.Description || ""}</td>
+                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-center">
+                    <button onclick="toggleCollectionExpDisplay(${num},'${r.ID}','${isDisp ? 'UnDisplay' : 'Display'}')" class="text-xs font-semibold px-2 py-1 rounded text-white ${isDisp ? 'bg-blue-600' : 'bg-amber-500'}">${isDisp ? 'Display' : 'UnDisplay'}</button>
+                  </td>
+                  <td class="border p-2 whitespace-nowrap">
+                    <button onclick="editCollectionExpense(${num},'${r.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
+                    <button onclick="deleteCollectionExpense(${num},'${r.ID}')" class="text-red-600 font-semibold">Delete</button>
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" class="text-center p-4 text-slate-400">ചെലവ് വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
+              <tr class="bg-red-50 font-bold text-red-800"><td colspan="4" class="border p-2 text-right">Total Expense</td><td colspan="3" class="border p-2">₹${expTot.toFixed(2)}</td></tr>
+            </tbody>
+          </table>
         </div>`;
+    }
+
+    function editCollectionExpense(num, id) {
+      const key = num === 1 ? "collection1" : "collection2";
+      const r = getLocalExpenses(key).find(x => String(x.ID) === String(id));
+      if (!r) return;
+      document.getElementById(`ceEditId_${num}`).value = r.ID;
+      document.getElementById(`ceDate_${num}`).value = r.Date || "";
+      document.getElementById(`ceVou_${num}`).value = r.VoucherNo || "";
+      document.getElementById(`ceName_${num}`).value = r.Name || "";
+      document.getElementById(`ceDesc_${num}`).value = r.Description || "";
+      document.getElementById(`ceAmt_${num}`).value = r.Amount || "";
+      document.getElementById(`ceSubmitBtn_${num}`).innerText = "Update";
+      document.getElementById(`ceCancelBtn_${num}`).classList.remove("hidden");
+    }
+
+    function saveCollectionExpense(e, num) {
+      e.preventDefault();
+      const key = num === 1 ? "collection1" : "collection2";
+      const list = getLocalExpenses(key);
+      const editId = document.getElementById(`ceEditId_${num}`).value;
+      const item = {
+        ID: editId || Date.now().toString(),
+        Date: document.getElementById(`ceDate_${num}`).value,
+        VoucherNo: document.getElementById(`ceVou_${num}`).value.trim(),
+        Name: document.getElementById(`ceName_${num}`).value,
+        Description: document.getElementById(`ceDesc_${num}`).value,
+        Amount: document.getElementById(`ceAmt_${num}`).value,
+        Display: "UnDisplay"
+      };
+      if (editId) {
+        const idx = list.findIndex(x => String(x.ID) === String(editId));
+        if (idx !== -1) list[idx] = Object.assign({}, list[idx], item);
+      } else {
+        list.push(item);
+      }
+      saveLocalExpenses(key, list);
+      renderCollectionPage(document.getElementById("pageContent"), num);
+    }
+
+    function toggleCollectionExpDisplay(num, id, display) {
+      const key = num === 1 ? "collection1" : "collection2";
+      const list = getLocalExpenses(key);
+      const item = list.find(x => String(x.ID) === String(id));
+      if (item) item.Display = display;
+      saveLocalExpenses(key, list);
+      renderCollectionPage(document.getElementById("pageContent"), num);
+    }
+
+    function deleteCollectionExpense(num, id) {
+      if (!confirm("ഈ ചെലവ് വിവരം delete ചെയ്യണോ?")) return;
+      const key = num === 1 ? "collection1" : "collection2";
+      const list = getLocalExpenses(key).filter(x => String(x.ID) !== String(id));
+      saveLocalExpenses(key, list);
+      renderCollectionPage(document.getElementById("pageContent"), num);
     }
 
     function editCollection(num, id) {
@@ -1543,7 +1655,6 @@
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
       box.style.backgroundImage = POSTER_CONFIG.backgroundImage ? `url('${POSTER_CONFIG.backgroundImage}')` : POSTER_CONFIG.backgroundColor;
-
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, `${title} രസീത്`));
       box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(r.Date)}`));
@@ -1580,11 +1691,7 @@
         <div class="overflow-x-auto"><table class="w-full text-sm border">
           <thead class="bg-slate-100">
             <tr>
-              <th class="border p-2">Group</th>
-              <th class="border p-2">Name</th>
-              <th class="border p-2">House</th>
-              <th class="border p-2">Father</th>
-              <th class="border p-2">Mobile & Call</th>
+              <th class="border p-2">Group</th><th class="border p-2">Name</th><th class="border p-2">House</th><th class="border p-2">Father</th><th class="border p-2">Mobile & Call</th>
               ${isAdmin ? '<th class="border p-2">Login ID</th><th class="border p-2">Approve</th><th class="border p-2">Display</th><th class="border p-2">Action</th>' : ''}
             </tr>
           </thead>
@@ -1596,22 +1703,12 @@
               <td class="border p-2">${b.Name}</td>
               <td class="border p-2">${b.House}</td>
               <td class="border p-2">${b.FatherName}</td>
-              <td class="border p-2 whitespace-nowrap">
-                <span class="font-semibold mr-2">${mob}</span>
-                <a href="tel:${mob}" class="bg-green-600 text-white px-2.5 py-1 rounded text-xs font-semibold">Call</a>
-              </td>
+              <td class="border p-2 whitespace-nowrap"><span class="font-semibold mr-2">${mob}</span><a href="tel:${mob}" class="bg-green-600 text-white px-2.5 py-1 rounded text-xs font-semibold">Call</a></td>
               ${isAdmin ? `
                 <td class="border p-2 text-xs text-slate-600">${b.LoginID || '-'}</td>
-                <td class="border p-2 text-center">
-                  <button onclick="approveBlood('${b.ID}','${b.AdminApproved==='Yes'?'No':'Yes'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${b.AdminApproved==='Yes'?'bg-green-600':'bg-amber-500'}">${b.AdminApproved==='Yes'?'Approved':'Approve'}</button>
-                </td>
-                <td class="border p-2 text-center">
-                  <button onclick="toggleBloodDisplay('${b.ID}','${isDisp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${isDisp?'bg-blue-600':'bg-slate-500'}">${isDisp?'Display':'UnDisplay'}</button>
-                </td>
-                <td class="border p-2 whitespace-nowrap">
-                  <button onclick="editBlood('${b.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button>
-                  <button onclick="deleteBlood('${b.ID}')" class="text-red-600 font-semibold">Delete</button>
-                </td>
+                <td class="border p-2 text-center"><button onclick="approveBlood('${b.ID}','${b.AdminApproved==='Yes'?'No':'Yes'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${b.AdminApproved==='Yes'?'bg-green-600':'bg-amber-500'}">${b.AdminApproved==='Yes'?'Approved':'Approve'}</button></td>
+                <td class="border p-2 text-center"><button onclick="toggleBloodDisplay('${b.ID}','${isDisp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${isDisp?'bg-blue-600':'bg-slate-500'}">${isDisp?'Display':'UnDisplay'}</button></td>
+                <td class="border p-2 whitespace-nowrap"><button onclick="editBlood('${b.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button><button onclick="deleteBlood('${b.ID}')" class="text-red-600 font-semibold">Delete</button></td>
               ` : ''}
             </tr>`;
           }).join("")}</tbody>
@@ -1636,23 +1733,15 @@
       e.preventDefault();
       const editId = document.getElementById("bEditId").value;
       const d = {
-        action: editId ? "updateBlood" : "registerBlood",
-        id: editId,
-        bloodGroup: document.getElementById("bGroup").value,
-        name: document.getElementById("bName").value,
-        house: document.getElementById("bHouse").value,
-        fatherName: document.getElementById("bFather").value,
-        mobile: document.getElementById("bMob").value,
-        ready: document.getElementById("bReady").value,
+        action: editId ? "updateBlood" : "registerBlood", id: editId,
+        bloodGroup: document.getElementById("bGroup").value, name: document.getElementById("bName").value,
+        house: document.getElementById("bHouse").value, fatherName: document.getElementById("bFather").value,
+        mobile: document.getElementById("bMob").value, ready: document.getElementById("bReady").value,
         loginID: SESSION ? SESSION.mobile : ""
       };
       if (editId) {
         const idx = DB.blood.findIndex(x => String(x.ID) === String(editId));
-        if (idx !== -1) {
-          DB.blood[idx] = Object.assign({}, DB.blood[idx], {
-            BloodGroup: d.bloodGroup, Name: d.name, House: d.house, FatherName: d.fatherName, Mobile: d.mobile, Ready: d.ready
-          });
-        }
+        if (idx !== -1) DB.blood[idx] = Object.assign({}, DB.blood[idx], { BloodGroup: d.bloodGroup, Name: d.name, House: d.house, FatherName: d.fatherName, Mobile: d.mobile, Ready: d.ready });
         renderBloodPage(document.getElementById("pageContent"));
         return;
       }
@@ -1826,28 +1915,19 @@
 
     // PWA INSTALL LOGIC
     let deferredPrompt = null;
-
     function isAppInstalled() {
       return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     }
-
     function hideInstallButtons() {
       const b1 = document.getElementById("installBannerAuth");
       const b2 = document.getElementById("installAppBtn");
       if (b1) b1.classList.add("hidden");
       if (b2) b2.classList.add("hidden");
     }
-
-    if (isAppInstalled()) {
-      hideInstallButtons();
-    }
-
+    if (isAppInstalled()) hideInstallButtons();
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
+      window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
     }
-
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredPrompt = e;
@@ -1858,26 +1938,16 @@
         if (b2) b2.classList.remove("hidden");
       }
     });
-
-    window.addEventListener("appinstalled", () => {
-      deferredPrompt = null;
-      hideInstallButtons();
-    });
-
+    window.addEventListener("appinstalled", () => { deferredPrompt = null; hideInstallButtons(); });
     async function installPWA() {
       if (deferredPrompt) {
         deferredPrompt.prompt();
         const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === "accepted") {
-          deferredPrompt = null;
-        }
+        if (outcome === "accepted") deferredPrompt = null;
       } else {
         const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-        if (isIOS) {
-          alert("iPhone-ൽ ഇൻസ്റ്റാൾ ചെയ്യാൻ:\n1. Safari ബ്രൗസറിലെ Share ബട്ടൺ (↑) അമർത്തുക.\n2. 'Add to Home Screen' തിരഞ്ഞെടുക്കുക.");
-        } else {
-          alert("ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ ബ്രൗസറിലെ ത്രീ-ഡോട്ട് (⋮) മെനുവിൽ നിന്ന് 'Install app' അല്ലെങ്കിൽ 'Add to Home screen' തിരഞ്ഞെടുക്കുക.");
-        }
+        if (isIOS) alert("iPhone-ൽ ഇൻസ്റ്റാൾ ചെയ്യാൻ:\n1. Safari ബ്രൗസറിലെ Share ബട്ടൺ (↑) അമർത്തുക.\n2. 'Add to Home Screen' തിരഞ്ഞെടുക്കുക.");
+        else alert("ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ ബ്രൗസറിലെ ത്രീ-ഡോട്ട് (⋮) മെനുവിൽ നിന്ന് 'Install app' അല്ലെങ്കിൽ 'Add to Home screen' തിരഞ്ഞെടുക്കുക.");
       }
     }
   </script>
