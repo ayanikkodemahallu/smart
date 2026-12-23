@@ -47,7 +47,7 @@
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">Password</label>
-        <input type="password" id="memLoginPassword" required class="w-full border rounded-lg p-2.5" placeholder="Admin നൽകിയ Password">
+        <input type="password" id="memLoginPassword" required class="w-full border rounded-lg p-2.5" placeholder="Secretary നൽകിയ Password">
       </div>
       <button type="submit" class="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-semibold hover:bg-emerald-700">Login</button>
     </form>
@@ -399,7 +399,7 @@
           `പുതിയ Member രജിസ്ട്രേഷൻ:\nHouse No: ${houseNo}\nMember Name: ${name}\nRelation: ${relation}\nMobile: ${mob}\n\nദയവായി എനിക്ക് Password അയച്ചു തരിക`
         );
         window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
-        alert("രജിസ്ട്രേഷൻ വിജയകരമായി! Password ലഭിക്കാൻ Admin-ലേക്ക് WhatsApp സന്ദേശം അയക്കുക.");
+        alert("രജിസ്ട്രേഷൻ വിജയകരമായി! Password ലഭിക്കാൻ സെക്രട്ടറിയ്ക് WhatsApp സന്ദേശം അയക്കുക.");
         await loadAllData();
         showAuthTab("member");
       }
@@ -414,7 +414,7 @@
       if (!found) return alert("ഈ മൊബൈൽ നമ്പർ രജിസ്റ്റർ ചെയ്തിട്ടില്ല!");
 
       const sheetPass = String(found.Password || "").trim();
-      if (!sheetPass) return alert("നിങ്ങൾക്ക് ഇതുവരെ Admin Password നൽകിയിട്ടില്ല. ദയവായി Admin-മായി ബന്ധപ്പെടുക.");
+      if (!sheetPass) return alert("നിങ്ങൾക്ക് Secretary ഇതുവരെ Password നൽകിയിട്ടില്ല. ദയവായി Secretary-മായി ബന്ധപ്പെടുക.");
       if (sheetPass !== pass) return alert("Password തെറ്റാണ്!");
 
       SESSION = { role: "Member", name: found.Name, mobile: mob, houseNo: found.HouseNo };
@@ -539,7 +539,7 @@
     function renderFormsPage(box) {
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-2">Forms (അപേക്ഷാ ഫോമുകൾ)</h3>
-        <p class="text-sm text-slate-500 mb-5">ആവശ്യമുള്ള ഫോം ഓൺലൈനായി പൂരിപ്പിക്കുകയോ PDF ആയി ഡൗൺലോഡ് ചെയ്യുകയോ ചെയ്യാം.</p>
+        <p class="text-sm text-slate-500 mb-5">ആവശ്യമുള്ള ഫോം PDF ആയി ഡൗൺലോഡ് ചെയ്യാം.</p>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           ${FORMS_LIST.map(f => `
             <div class="p-4 border rounded-xl bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 transition flex flex-col justify-between shadow-sm">
@@ -660,7 +660,7 @@
           }
         }
         // 2. '2021 വരെ കുടിശ്ശിക' കോളം കണ്ടെത്തി തുക എടുക്കുന്നു
-        else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2021")) {
+        else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2020")) {
           if (row) {
             const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
             if (!isNaN(val)) arrearsAmt += val;
@@ -1351,12 +1351,10 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL (MEMBER VIEW)
+    // 6. RELIEF CELL (MEMBER VIEW — തർളിയ Account വിവരങ്ങൾ മാത്രം)
     function renderReliefCellPage(box) {
       const vis = getMemberPageVisibility();
       const thVis = getSummaryVisibility("tharliya");
-      const c1Vis = getSummaryVisibility("collection1");
-      const c2Vis = getSummaryVisibility("collection2");
 
       const thIncAll = DB.tharliya.filter(r => r.Type !== "Expense");
       const thIncDisp = thIncAll.filter(r => String(r.Display).toLowerCase() === "display");
@@ -1378,20 +1376,6 @@
         ].filter(Boolean);
         return list.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-4 text-center">${list.join("")}</div>` : '';
       };
-
-      const c1Rows = DB.collection1 || [];
-      const c1Paid = c1Rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const c1Unpaid = c1Rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const c1ExpAll = getLocalExpenses("collection1");
-      const c1ExpDisp = c1ExpAll.filter(r => String(r.Display).toLowerCase() === "display");
-      const c1ExpTot = c1ExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
-
-      const c2Rows = DB.collection2 || [];
-      const c2Paid = c2Rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const c2Unpaid = c2Rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const c2ExpAll = getLocalExpenses("collection2");
-      const c2ExpDisp = c2ExpAll.filter(r => String(r.Display).toLowerCase() === "display");
-      const c2ExpTot = c2ExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
 
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-4">തർളിയ റിലീഫ് സെൽ</h3>
@@ -1430,22 +1414,6 @@
           </div>
         ` : ''}
 
-        ${c1ExpDisp.length || Object.values(c1Vis).some(Boolean) ? `
-          <div class="border-t pt-5 mt-5">
-            <h4 class="font-bold text-emerald-800 mb-2">കളക്ഷൻ 1 — Summary & ചെലവുകൾ</h4>
-            ${buildSummaryCards(c1Vis, { total: c1Paid + c1Unpaid, expense: c1ExpTot, balance: c1Paid - c1ExpTot, paid: c1Paid, unpaid: c1Unpaid })}
-            ${c1ExpDisp.length ? `<div class="overflow-x-auto mb-4"><table class="w-full text-sm border"><thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead><tbody>${c1ExpDisp.map(r => `<tr><td class="border p-2">${formatDate(r.Date)}</td><td class="border p-2">${r.Name}</td><td class="border p-2">${r.Description || ''}</td><td class="border p-2 text-right font-semibold">₹${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table></div>` : ''}
-          </div>
-        ` : ''}
-
-        ${c2ExpDisp.length || Object.values(c2Vis).some(Boolean) ? `
-          <div class="border-t pt-5 mt-5">
-            <h4 class="font-bold text-emerald-800 mb-2">കളക്ഷൻ 2 — Summary & ചെലവുകൾ</h4>
-            ${buildSummaryCards(c2Vis, { total: c2Paid + c2Unpaid, expense: c2ExpTot, balance: c2Paid - c2ExpTot, paid: c2Paid, unpaid: c2Unpaid })}
-            ${c2ExpDisp.length ? `<div class="overflow-x-auto mb-4"><table class="w-full text-sm border"><thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead><tbody>${c2ExpDisp.map(r => `<tr><td class="border p-2">${formatDate(r.Date)}</td><td class="border p-2">${r.Name}</td><td class="border p-2">${r.Description || ''}</td><td class="border p-2 text-right font-semibold">₹${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table></div>` : ''}
-          </div>
-        ` : ''}
-
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
@@ -1459,16 +1427,31 @@
 
       if (SESSION.role !== "Admin") {
         const vis = getMemberPageVisibility();
+        const sVis = getSummaryVisibility(key);
         const displayRows = rows.filter(isDisplayed);
-        const displayTot = displayRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const expDisplayRows = expRows.filter(isDisplayed);
+
+        const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const totalAmt = paidTot + unpaidTot;
+        const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const balance = paidTot - expTot;
+
+        const summaryCards = [
+          sVis.total   ? `<div class="p-3 bg-slate-100 border border-slate-200 rounded-xl"><div class="text-xs font-semibold text-slate-600">Total Amount</div><div class="text-xl font-bold text-slate-800">₹${totalAmt.toFixed(2)}</div></div>` : '',
+          sVis.expense ? `<div class="p-3 bg-red-50 border border-red-200 rounded-xl"><div class="text-xs font-semibold text-red-700">Total Expense</div><div class="text-xl font-bold text-red-800">₹${expTot.toFixed(2)}</div></div>` : '',
+          sVis.balance ? `<div class="p-3 bg-blue-50 border border-blue-200 rounded-xl"><div class="text-xs font-semibold text-blue-700">Balance</div><div class="text-xl font-bold text-blue-800">₹${balance.toFixed(2)}</div></div>` : '',
+          sVis.paid    ? `<div class="p-3 bg-green-50 border border-green-200 rounded-xl"><div class="text-xs font-semibold text-green-700">Total Paid Amount</div><div class="text-xl font-bold text-green-800">₹${paidTot.toFixed(2)}</div></div>` : '',
+          sVis.unpaid  ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl"><div class="text-xs font-semibold text-amber-700">Unpaid Amount</div><div class="text-xl font-bold text-amber-800">₹${unpaidTot.toFixed(2)}</div></div>` : ''
+        ].filter(Boolean);
 
         box.innerHTML = `
           <h3 class="text-lg font-bold mb-3">${title}</h3>
-          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 text-center">
-            <div class="text-sm text-emerald-700 font-semibold">Total</div>
-            <div class="text-3xl font-bold text-emerald-800">₹${displayTot.toFixed(2)}</div>
-          </div>
-          <div class="overflow-x-auto">
+
+          ${summaryCards.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-5 text-center">${summaryCards.join("")}</div>` : ''}
+
+          <h4 class="font-bold text-emerald-700 mb-2">1. ${title} വരവുകൾ (Display ചെയ്തവ)</h4>
+          <div class="overflow-x-auto mb-6">
             <table class="w-full text-sm border">
               <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-right">തുക</th></tr></thead>
               <tbody>
@@ -1476,10 +1459,28 @@
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.Name}</td>
                   <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                </tr>`).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
+                </tr>`).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">Display ചെയ്യപ്പെട്ട വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
               </tbody>
             </table>
           </div>
+
+          ${expDisplayRows.length ? `
+            <h4 class="font-bold text-red-700 mb-2">2. ${title} ചെലവുകൾ (Display ചെയ്തവ)</h4>
+            <div class="overflow-x-auto mb-6">
+              <table class="w-full text-sm border">
+                <thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
+                <tbody>
+                  ${expDisplayRows.map(r => `<tr>
+                    <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                    <td class="border p-2">${r.Name}</td>
+                    <td class="border p-2">${r.Description || ""}</td>
+                    <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
           ${vis.qr_varisankhya ? renderQRBlock('varisankhya', `${title} — പണമയക്കാൻ QR Code സ്കാൻ ചെയ്യുക`) : ''}
         `;
         return;
