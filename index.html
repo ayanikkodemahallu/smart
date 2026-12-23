@@ -153,7 +153,7 @@
       }
     ];
 
-    // Summary Visibility State
+    // Summary Visibility State (Synced with Google Sheet DB.settings)
     const DEFAULT_SUMMARY_VIS = {
       tharliya:    { total: true, expense: true, balance: true, paid: true, unpaid: true },
       collection1: { total: true, expense: true, balance: true, paid: true, unpaid: true },
@@ -161,28 +161,47 @@
     };
 
     function getSummaryVisibility(accKey) {
-      const saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "null");
+      let saved = null;
+      if (DB.settings && DB.settings.summary_visibility_map) {
+        try { saved = JSON.parse(DB.settings.summary_visibility_map); } catch (e) {}
+      }
+      if (!saved) {
+        saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "null");
+      }
       const all = Object.assign({}, DEFAULT_SUMMARY_VIS, saved || {});
       return Object.assign({}, DEFAULT_SUMMARY_VIS[accKey], all[accKey] || {});
     }
 
-    function toggleSummaryVisibility(accKey, field, renderFnName) {
-      const saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "{}");
+    async function toggleSummaryVisibility(accKey, field, renderFnName) {
+      let saved = {};
+      if (DB.settings && DB.settings.summary_visibility_map) {
+        try { saved = JSON.parse(DB.settings.summary_visibility_map); } catch (e) {}
+      } else {
+        saved = JSON.parse(localStorage.getItem("summary_visibility_map") || "{}");
+      }
       const cur = getSummaryVisibility(accKey);
       cur[field] = !cur[field];
       saved[accKey] = cur;
-      localStorage.setItem("summary_visibility_map", JSON.stringify(saved));
+
+      const jsonStr = JSON.stringify(saved);
+      localStorage.setItem("summary_visibility_map", jsonStr);
+      if (!DB.settings) DB.settings = {};
+      DB.settings.summary_visibility_map = jsonStr;
+
+      await apiCall({ action: "saveSetting", key: "summary_visibility_map", value: jsonStr });
+
       const box = document.getElementById("pageContent");
       if (renderFnName === "tharliya") renderTharliyaPage(box);
       if (renderFnName === "collection1") renderCollectionPage(box, 1);
       if (renderFnName === "collection2") renderCollectionPage(box, 2);
     }
 
+    // Safe Display Checker
+    const isRowDisplayed = (r) => String(r.Display || "").trim().toLowerCase() === "display";
+
+    // Get Collection 1 & 2 Expenses from Google Sheet DB
     function getLocalExpenses(key) {
-      return JSON.parse(localStorage.getItem(`expenses_${key}`) || "[]");
-    }
-    function saveLocalExpenses(key, arr) {
-      localStorage.setItem(`expenses_${key}`, JSON.stringify(arr));
+      return (DB.collectionExpenses || []).filter(r => String(r.CollectionKey) === String(key));
     }
 
     function getQR(type) {
@@ -223,7 +242,20 @@
       `;
     }
 
-    let DB = { members: [], varisankhya: { years: [], rows: [] }, income: [], expense: [], heads: [], tharliya: [], reliefCell: [], collection1: [], collection2: [], blood: [], settings: {} };
+    let DB = {
+      members: [],
+      varisankhya: { years: [], rows: [] },
+      income: [],
+      expense: [],
+      heads: [],
+      tharliya: [],
+      reliefCell: [],
+      collection1: [],
+      collection2: [],
+      collectionExpenses: [],
+      blood: [],
+      settings: {}
+    };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
     let SELECTED_MONTH = new Date().toISOString().slice(0, 7);
 
@@ -300,6 +332,7 @@
       return h.includes("വരിസംഖ്യ") || h.includes("fee");
     }
 
+    // Member Page Visibility (Synced with Google Sheet DB.settings)
     const DEFAULT_MEMBER_PAGES = {
       mem_varisankhya: true,
       relief: true,
@@ -311,13 +344,26 @@
       qr_tharliya: true
     };
     function getMemberPageVisibility() {
-      const saved = JSON.parse(localStorage.getItem("member_page_visibility") || "null");
+      let saved = null;
+      if (DB.settings && DB.settings.member_page_visibility) {
+        try { saved = JSON.parse(DB.settings.member_page_visibility); } catch (e) {}
+      }
+      if (!saved) {
+        saved = JSON.parse(localStorage.getItem("member_page_visibility") || "null");
+      }
       return Object.assign({}, DEFAULT_MEMBER_PAGES, saved || {});
     }
-    function setMemberPageVisibility(key, val) {
+    async function setMemberPageVisibility(key, val) {
       const cur = getMemberPageVisibility();
       cur[key] = val;
-      localStorage.setItem("member_page_visibility", JSON.stringify(cur));
+
+      const jsonStr = JSON.stringify(cur);
+      localStorage.setItem("member_page_visibility", jsonStr);
+      if (!DB.settings) DB.settings = {};
+      DB.settings.member_page_visibility = jsonStr;
+
+      await apiCall({ action: "saveSetting", key: "member_page_visibility", value: jsonStr });
+
       renderSettingsPage(document.getElementById("pageContent"));
     }
 
@@ -344,7 +390,9 @@
       const res = await apiCall({ action: "getAll" });
       if (res && res.success) {
         DB = res;
-        if (!DB.collection2) DB.collection2 = JSON.parse(localStorage.getItem("local_collection2") || "[]");
+        if (!DB.settings) DB.settings = {};
+        if (!DB.collection2) DB.collection2 = [];
+        if (!DB.collectionExpenses) DB.collectionExpenses = [];
         populateHouseDropdown();
       }
     }
@@ -372,13 +420,17 @@
       }
     }
 
-    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN
+    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN (House No, Name, Member Name, Relation)
     async function handleRegister(e) {
       e.preventDefault();
-      const name = document.getElementById("regName").value.trim();
+      const memberName = document.getElementById("regName").value.trim();
       const houseNo = document.getElementById("regHouseNo").value.trim();
       const relation = document.getElementById("regRelation").value.trim();
       const mob = document.getElementById("regMobile").value.trim();
+
+      // വരിസംഖ്യ ലിസ്റ്റിൽ നിന്ന് ആ വീടിന്റെ പേര് (Name) കണ്ടെത്തുന്നു
+      const houseRow = DB.varisankhya.rows.find(r => String(r.HouseNo).trim() === houseNo);
+      const houseName = houseRow ? houseRow.Name : "";
 
       const alreadyExists = DB.members.some(m => String(m.Mobile).replace(/^'/, "").trim() === mob);
       if (alreadyExists) {
@@ -388,7 +440,7 @@
 
       const res = await apiCall({
         action: "registerMember",
-        name,
+        name: memberName,
         houseNo,
         relation,
         mobile: mob
@@ -396,7 +448,7 @@
       if (res.success) {
         const wa = DB.settings.AdminWhatsApp || "919876543210";
         const msg = encodeURIComponent(
-          `പുതിയ Member രജിസ്ട്രേഷൻ:\nHouse No: ${houseNo}\nMember Name: ${name}\nRelation: ${relation}\nMobile: ${mob}\n\nദയവായി എനിക്ക് Password അയച്ചു തരിക`
+          `പുതിയ Member രജിസ്ട്രേഷൻ:\nHouse No: ${houseNo}\nName: ${houseName}\nMember Name: ${memberName}\nRelation: ${relation}\nMobile: ${mob}\n\nദയവായി എനിക്ക് Password അയച്ചു തരിക`
         );
         window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
         alert("രജിസ്ട്രേഷൻ വിജയകരമായി! Password ലഭിക്കാൻ സെക്രട്ടറിയ്ക് WhatsApp സന്ദേശം അയക്കുക.");
@@ -625,7 +677,6 @@
           if (!dataLine) return alert("ശരിയായ ബാക്കപ്പ് CSV ഫയൽ അല്ല!");
           const jsonStr = dataLine.split(/,(.+)/)[1].trim().replace(/^"|"$/g, "").replace(/""/g, '"');
           DB = JSON.parse(jsonStr);
-          if (DB.collection2) localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
           alert("CSV ഡാറ്റ വിജയകരമായി Restore ചെയ്തു!");
           renderSettingsPage(document.getElementById("pageContent"));
         } catch (err) {
@@ -635,13 +686,12 @@
       reader.readAsText(file);
     }
 
-    // MEMBER VARISANKHYA (NO HEADING, SHOWS 'വാർഷിക തുക', '2021 വരെ കുടിശ്ശിക', TOTAL AMOUNT & ALL PAID/UNPAID YEARS)
+    // MEMBER VARISANKHYA
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
       const row = DB.varisankhya.rows.find(r => String(r.HouseNo).trim().toLowerCase() === ownHouse);
       
-      // Heading ഉള്ള കോളങ്ങൾ മാത്രം
       const allCols = (DB.varisankhya.years || []).filter(y => y && String(y).trim() !== "");
 
       let yearlyRate = 0;
@@ -652,21 +702,18 @@
         const label = String(col).trim();
         const low = label.toLowerCase();
 
-        // 1. 'വാർഷിക തുക' കോളം കണ്ടെത്തി തുക എടുക്കുന്നു
         if (label.includes("വാർഷിക") || low.includes("annual") || low.includes("yearly")) {
           if (row) {
             const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
             if (!isNaN(val)) yearlyRate = val;
           }
         }
-        // 2. '2021 വരെ കുടിശ്ശിക' കോളം കണ്ടെത്തി തുക എടുക്കുന്നു
         else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2020")) {
           if (row) {
             const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
             if (!isNaN(val)) arrearsAmt += val;
           }
         }
-        // 3. ബാക്കിയുള്ളവ Paid/Unpaid വർഷങ്ങളായി കണക്കാക്കുന്നു
         else {
           validYears.push(col);
         }
@@ -683,7 +730,6 @@
             : `<div class="p-4 border rounded-xl bg-slate-50">
                 <p class="font-bold text-lg mb-3">${row.HouseNo} - ${row.Name}</p>
 
-                <!-- Total Amount Summary Box -->
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4 text-center">
                   <div class="p-2.5 bg-amber-50 border border-amber-200 rounded-lg">
                     <div class="text-xs font-semibold text-amber-800">2021 വരെ കുടിശ്ശിക</div>
@@ -699,7 +745,6 @@
                   </div>
                 </div>
 
-                <!-- Paid & Unpaid Years Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   ${validYears.map(y => {
                     const isPaid = String(row.status[y]).trim().toLowerCase() === "paid";
@@ -1197,7 +1242,7 @@
             </thead>
             <tbody>
               ${incRows.length ? incRows.map(r => {
-                const isDisp = String(r.Display).toLowerCase() === "display";
+                const isDisp = isRowDisplayed(r);
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.ReceiptNo || ""}</td>
@@ -1242,7 +1287,7 @@
             </thead>
             <tbody>
               ${expRows.length ? expRows.map(r => {
-                const isDisp = String(r.Display).toLowerCase() === "display";
+                const isDisp = isRowDisplayed(r);
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.ReceiptNo || r.VoucherNo || ""}</td>
@@ -1357,12 +1402,12 @@
       const thVis = getSummaryVisibility("tharliya");
 
       const thIncAll = DB.tharliya.filter(r => r.Type !== "Expense");
-      const thIncDisp = thIncAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const thIncDisp = thIncAll.filter(isRowDisplayed);
       const thPaidTot = thIncAll.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const thUnpaidTot = thIncAll.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const thTotal = thPaidTot + thUnpaidTot;
       const thExpAll = DB.tharliya.filter(r => r.Type === "Expense");
-      const thExpDisp = thExpAll.filter(r => String(r.Display).toLowerCase() === "display");
+      const thExpDisp = thExpAll.filter(isRowDisplayed);
       const thExpTot = thExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const thBal = thPaidTot - thExpTot;
 
@@ -1417,19 +1462,18 @@
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE
+    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE (Google Sheet Backed)
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
       const rows = DB[key] || [];
       const expRows = getLocalExpenses(key);
-      const isDisplayed = (r) => String(r.Display).toLowerCase() === "display";
 
       if (SESSION.role !== "Admin") {
         const vis = getMemberPageVisibility();
         const sVis = getSummaryVisibility(key);
-        const displayRows = rows.filter(isDisplayed);
-        const expDisplayRows = expRows.filter(isDisplayed);
+        const displayRows = rows.filter(isRowDisplayed);
+        const expDisplayRows = expRows.filter(isRowDisplayed);
 
         const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
         const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
@@ -1515,7 +1559,7 @@
             <tbody>
               ${rows.length ? rows.map(r => {
                 const st = r.Status === "Paid" ? "Paid" : "Unpaid";
-                const disp = isDisplayed(r);
+                const disp = isRowDisplayed(r);
                 return `<tr class="${!disp ? 'bg-slate-50 text-slate-500' : ''}">
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.Name}</td>
@@ -1556,7 +1600,7 @@
             </thead>
             <tbody>
               ${expRows.length ? expRows.map(r => {
-                const isDisp = String(r.Display).toLowerCase() === "display";
+                const isDisp = isRowDisplayed(r);
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
                   <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
                   <td class="border p-2">${r.VoucherNo || ""}</td>
@@ -1592,45 +1636,42 @@
       document.getElementById(`ceCancelBtn_${num}`).classList.remove("hidden");
     }
 
-    function saveCollectionExpense(e, num) {
+    async function saveCollectionExpense(e, num) {
       e.preventDefault();
       const key = num === 1 ? "collection1" : "collection2";
-      const list = getLocalExpenses(key);
       const editId = document.getElementById(`ceEditId_${num}`).value;
-      const item = {
-        ID: editId || Date.now().toString(),
-        Date: document.getElementById(`ceDate_${num}`).value,
-        VoucherNo: document.getElementById(`ceVou_${num}`).value.trim(),
-        Name: document.getElementById(`ceName_${num}`).value,
-        Description: document.getElementById(`ceDesc_${num}`).value,
-        Amount: document.getElementById(`ceAmt_${num}`).value,
-        Display: "UnDisplay"
-      };
-      if (editId) {
-        const idx = list.findIndex(x => String(x.ID) === String(editId));
-        if (idx !== -1) list[idx] = Object.assign({}, list[idx], item);
-      } else {
-        list.push(item);
+      const res = await apiCall({
+        action: editId ? "updateCollectionExpense" : "addCollectionExpense",
+        id: editId,
+        collectionKey: key,
+        date: document.getElementById(`ceDate_${num}`).value,
+        voucherNo: document.getElementById(`ceVou_${num}`).value.trim(),
+        name: document.getElementById(`ceName_${num}`).value,
+        description: document.getElementById(`ceDesc_${num}`).value,
+        amount: document.getElementById(`ceAmt_${num}`).value,
+        display: "UnDisplay"
+      });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
       }
-      saveLocalExpenses(key, list);
-      renderCollectionPage(document.getElementById("pageContent"), num);
     }
 
-    function toggleCollectionExpDisplay(num, id, display) {
-      const key = num === 1 ? "collection1" : "collection2";
-      const list = getLocalExpenses(key);
-      const item = list.find(x => String(x.ID) === String(id));
-      if (item) item.Display = display;
-      saveLocalExpenses(key, list);
-      renderCollectionPage(document.getElementById("pageContent"), num);
+    async function toggleCollectionExpDisplay(num, id, display) {
+      const res = await apiCall({ action: "updateCollectionExpenseDisplay", id, display });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
+      }
     }
 
-    function deleteCollectionExpense(num, id) {
+    async function deleteCollectionExpense(num, id) {
       if (!confirm("ഈ ചെലവ് വിവരം delete ചെയ്യണോ?")) return;
-      const key = num === 1 ? "collection1" : "collection2";
-      const list = getLocalExpenses(key).filter(x => String(x.ID) !== String(id));
-      saveLocalExpenses(key, list);
-      renderCollectionPage(document.getElementById("pageContent"), num);
+      const res = await apiCall({ action: "deleteRow", sheetName: "CollectionExpenses", id });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
+      }
     }
 
     function editCollection(num, id) {
@@ -1651,58 +1692,44 @@
       const date = document.getElementById(`cDate_${num}`).value;
       const name = document.getElementById(`cName_${num}`).value;
       const amount = document.getElementById(`cAmt_${num}`).value;
-
-      if (num === 2) {
-        if (!DB.collection2) DB.collection2 = [];
-        if (editId) {
-          const item = DB.collection2.find(x => String(x.ID) === String(editId));
-          if (item) { item.Date = date; item.Name = name; item.Amount = amount; }
-        } else {
-          DB.collection2.push({ ID: Date.now().toString(), Date: date, Name: name, Amount: amount, Status: "Unpaid", Display: "UnDisplay" });
-        }
-        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
-        renderCollectionPage(document.getElementById("pageContent"), 2);
-        return;
-      }
+      const prefix = num === 1 ? "Collection1" : "Collection2";
 
       const res = await apiCall({
-        action: editId ? "updateCollection1" : "addCollection1",
+        action: editId ? `update${prefix}` : `add${prefix}`,
         id: editId, date, name, amount, status: "Unpaid", display: "UnDisplay"
       });
-      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
+      }
     }
 
     async function toggleCollectionStatus(num, id, status) {
-      if (num === 2) {
-        const item = DB.collection2.find(x => String(x.ID) === String(id));
-        if (item) item.Status = status;
-        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
-        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      const prefix = num === 1 ? "Collection1" : "Collection2";
+      const res = await apiCall({ action: `update${prefix}Status`, id, status });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
       }
-      const res = await apiCall({ action: "updateCollection1Status", id, status });
-      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
     async function toggleCollectionDisplay(num, id, display) {
-      if (num === 2) {
-        const item = DB.collection2.find(x => String(x.ID) === String(id));
-        if (item) item.Display = display;
-        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
-        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      const prefix = num === 1 ? "Collection1" : "Collection2";
+      const res = await apiCall({ action: `update${prefix}Display`, id, display });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
       }
-      const res = await apiCall({ action: "updateCollection1Display", id, display });
-      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
     async function deleteCollectionRow(num, id) {
       if (!confirm("ഈ വിവരം delete ചെയ്യണോ?")) return;
-      if (num === 2) {
-        DB.collection2 = DB.collection2.filter(x => String(x.ID) !== String(id));
-        localStorage.setItem("local_collection2", JSON.stringify(DB.collection2));
-        return renderCollectionPage(document.getElementById("pageContent"), 2);
+      const sheetName = num === 1 ? "Collection1" : "Collection2";
+      const res = await apiCall({ action: "deleteRow", sheetName, id });
+      if (res.success) {
+        await loadAllData();
+        renderCollectionPage(document.getElementById("pageContent"), num);
       }
-      const res = await apiCall({ action: "deleteRow", sheetName: "Collection1", id });
-      if (res.success) { await loadAllData(); renderCollectionPage(document.getElementById("pageContent"), 1); }
     }
 
     function openCollectionPoster(num, id) {
@@ -1724,10 +1751,10 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 9. BLOOD DETAILS
+    // 9. BLOOD DETAILS (Google Sheet Backed)
     function renderBloodPage(box) {
       const isAdmin = SESSION.role === "Admin";
-      const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").toLowerCase() !== "undisplay"))
+      const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").trim().toLowerCase() !== "undisplay"))
         .sort((a, b) => String(a.BloodGroup).localeCompare(String(b.BloodGroup)));
 
       box.innerHTML = `
@@ -1756,7 +1783,7 @@
           </thead>
           <tbody>${list.map(b => {
             const mob = String(b.Mobile || "").replace(/^'/,'');
-            const isDisp = String(b.Display || "Display").toLowerCase() !== "undisplay";
+            const isDisp = String(b.Display || "Display").trim().toLowerCase() !== "undisplay";
             return `<tr>
               <td class="border p-2 font-bold text-red-600">${b.BloodGroup}</td>
               <td class="border p-2">${b.Name}</td>
@@ -1792,23 +1819,25 @@
       e.preventDefault();
       const editId = document.getElementById("bEditId").value;
       const d = {
-        action: editId ? "updateBlood" : "registerBlood", id: editId,
-        bloodGroup: document.getElementById("bGroup").value, name: document.getElementById("bName").value,
-        house: document.getElementById("bHouse").value, fatherName: document.getElementById("bFather").value,
-        mobile: document.getElementById("bMob").value, ready: document.getElementById("bReady").value,
+        action: editId ? "updateBlood" : "registerBlood",
+        id: editId,
+        bloodGroup: document.getElementById("bGroup").value,
+        name: document.getElementById("bName").value,
+        house: document.getElementById("bHouse").value,
+        fatherName: document.getElementById("bFather").value,
+        mobile: document.getElementById("bMob").value,
+        ready: document.getElementById("bReady").value,
         loginID: SESSION ? SESSION.mobile : ""
       };
-      if (editId) {
-        const idx = DB.blood.findIndex(x => String(x.ID) === String(editId));
-        if (idx !== -1) DB.blood[idx] = Object.assign({}, DB.blood[idx], { BloodGroup: d.bloodGroup, Name: d.name, House: d.house, FatherName: d.fatherName, Mobile: d.mobile, Ready: d.ready });
-        renderBloodPage(document.getElementById("pageContent"));
-        return;
-      }
       const res = await apiCall(d);
       if (res.success) {
-        const wa = DB.settings.AdminWhatsApp || "919876543210";
-        const msg = encodeURIComponent(`പുതിയ Blood Donor രജിസ്ട്രേഷൻ:\nGroup: ${d.bloodGroup}\nName: ${d.name}\nHouse: ${d.house}\nFather: ${d.fatherName}\nMobile: ${d.mobile}`);
-        window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+        if (!editId) {
+          const wa = DB.settings.AdminWhatsApp || "919876543210";
+          const msg = encodeURIComponent(
+            `പുതിയ Blood Donor രജിസ്ട്രേഷൻ:\nGroup: ${d.bloodGroup}\nName: ${d.name}\nHouse: ${d.house}\nFather: ${d.fatherName}\nMobile: ${d.mobile}`
+          );
+          window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+        }
         await loadAllData();
         renderBloodPage(document.getElementById("pageContent"));
       }
@@ -1819,10 +1848,9 @@
       if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
     }
 
-    function toggleBloodDisplay(id, display) {
-      const b = DB.blood.find(x => String(x.ID) === String(id));
-      if (b) b.Display = display;
-      renderBloodPage(document.getElementById("pageContent"));
+    async function toggleBloodDisplay(id, display) {
+      const res = await apiCall({ action: "updateBloodDisplay", id, display });
+      if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
     }
 
     async function deleteBlood(id) {
