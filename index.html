@@ -3,7 +3,7 @@
 <head>
   <meta name="theme-color" content="#047857">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="https://github.com/ayanikkodemahallu/smart/blob/main/logo1.png">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/619/619153.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="mobile-web-app-capable" content="yes">
@@ -153,7 +153,7 @@
       }
     ];
 
-    // Summary Visibility State (Saved locally + synced to DB if available)
+    // Summary Visibility State
     const DEFAULT_SUMMARY_VIS = {
       tharliya:    { total: true, expense: true, balance: true, paid: true, unpaid: true },
       collection1: { total: true, expense: true, balance: true, paid: true, unpaid: true },
@@ -635,29 +635,85 @@
       reader.readAsText(file);
     }
 
-    // Member Varisankhya
+    // MEMBER VARISANKHYA (NO HEADING, SHOWS 'വാർഷിക തുക', '2021 വരെ കുടിശ്ശിക', TOTAL AMOUNT & ALL PAID/UNPAID YEARS)
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
       const row = DB.varisankhya.rows.find(r => String(r.HouseNo).trim().toLowerCase() === ownHouse);
+      
+      // Heading ഉള്ള കോളങ്ങൾ മാത്രം
+      const allCols = (DB.varisankhya.years || []).filter(y => y && String(y).trim() !== "");
+
+      let yearlyRate = 0;
+      let arrearsAmt = 0;
+      const validYears = [];
+
+      allCols.forEach(col => {
+        const label = String(col).trim();
+        const low = label.toLowerCase();
+
+        // 1. 'വാർഷിക തുക' കോളം കണ്ടെത്തി തുക എടുക്കുന്നു
+        if (label.includes("വാർഷിക") || low.includes("annual") || low.includes("yearly")) {
+          if (row) {
+            const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
+            if (!isNaN(val)) yearlyRate = val;
+          }
+        }
+        // 2. '2021 വരെ കുടിശ്ശിക' കോളം കണ്ടെത്തി തുക എടുക്കുന്നു
+        else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2021")) {
+          if (row) {
+            const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
+            if (!isNaN(val)) arrearsAmt += val;
+          }
+        }
+        // 3. ബാക്കിയുള്ളവ Paid/Unpaid വർഷങ്ങളായി കണക്കാക്കുന്നു
+        else {
+          validYears.push(col);
+        }
+      });
+
+      const unpaidCount = row ? validYears.filter(y => String(row.status[y]).trim().toLowerCase() !== "paid").length : 0;
+      const unpaidTotal = unpaidCount * yearlyRate;
+      const grandTotal = arrearsAmt + unpaidTotal;
+
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-3">നിങ്ങളുടെ വരിസംഖ്യ സ്റ്റാറ്റസ്</h3>
         <div id="houseResult" class="mb-4">
           ${!row
             ? `<p class="text-red-500">നിങ്ങളുടെ വീട് നമ്പർ (${SESSION.houseNo || '-'}) വരിസംഖ്യ ലിസ്റ്റിൽ കണ്ടെത്തിയില്ല.</p>`
             : `<div class="p-4 border rounded-xl bg-slate-50">
-                <p class="font-bold text-lg mb-2">${row.HouseNo} - ${row.Name}</p>
+                <p class="font-bold text-lg mb-3">${row.HouseNo} - ${row.Name}</p>
+
+                <!-- Total Amount Summary Box -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4 text-center">
+                  <div class="p-2.5 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div class="text-xs font-semibold text-amber-800">2021 വരെ കുടിശ്ശിക</div>
+                    <div class="text-lg font-bold text-amber-900">₹${arrearsAmt.toFixed(2)}</div>
+                  </div>
+                  <div class="p-2.5 bg-red-50 border border-red-200 rounded-lg">
+                    <div class="text-xs font-semibold text-red-800">Unpaid (${unpaidCount} വർഷം × ₹${yearlyRate})</div>
+                    <div class="text-lg font-bold text-red-900">₹${unpaidTotal.toFixed(2)}</div>
+                  </div>
+                  <div class="p-2.5 bg-emerald-700 text-white rounded-lg shadow">
+                    <div class="text-xs font-semibold">Total Amount (അടയ്ക്കാനുള്ളത്)</div>
+                    <div class="text-xl font-bold">₹${grandTotal.toFixed(2)}</div>
+                  </div>
+                </div>
+
+                <!-- Paid & Unpaid Years Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  ${DB.varisankhya.years.map(y => `
-                    <div class="p-2 rounded border text-center ${row.status[y]==='Paid' ? 'bg-green-100 text-green-800 border-green-300' : 'bg-red-100 text-red-800 border-red-300'}">
-                      <div class="text-xs font-semibold">${y}</div>
-                      <div class="font-bold">${row.status[y]}</div>
-                    </div>`).join("")}
+                  ${validYears.map(y => {
+                    const isPaid = String(row.status[y]).trim().toLowerCase() === "paid";
+                    return `
+                      <div class="p-3 rounded-lg border text-center ${isPaid ? 'bg-green-100 text-green-800 border-green-300' : 'bg-red-50 text-red-800 border-red-300'}">
+                        <div class="text-xs font-semibold">${y}</div>
+                        <div class="font-bold text-base">${isPaid ? 'Paid' : 'Unpaid'}</div>
+                      </div>`;
+                  }).join("")}
                 </div>
               </div>`
           }
         </div>
-        ${vis.qr_varisankhya ? renderQRBlock('varisankhya', 'വരിസംഖ്യ അയക്കാൻ QR Code സ്കാൻ ചെയ്യുക') : ''}`;
+        ${(vis.qr_varisankhya && grandTotal > 0) ? renderQRBlock('varisankhya', `വരിസംഖ്യ ₹${grandTotal.toFixed(2)} അയക്കാൻ QR Code സ്കാൻ ചെയ്യുക`) : ''}`;
     }
 
     // Admin Varisankhya
@@ -688,6 +744,10 @@
           <td class="border p-2">${r.Name}</td>
           ${years.map(y => {
             const st = r.status[y];
+            const isAmountCol = String(y).includes("വാർഷിക") || String(y).includes("കുടിശ്ശിക");
+            if (isAmountCol) {
+              return `<td class="border p-2 text-right font-semibold">${st || '0'}</td>`;
+            }
             return `<td class="border p-2 text-center">
               <button onclick="toggleVari('${r.HouseNo}','${y}','${st==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold ${st==='Paid'?'bg-green-600 text-white':'bg-red-500 text-white'}">${st}</button>
             </td>`;
@@ -819,7 +879,7 @@
       if (!row) { container.innerHTML = `<span class="text-red-500">വിവരങ്ങൾ ലഭ്യമല്ല.</span>`; return; }
       const nameInput = document.getElementById("incName");
       if (!nameInput.value.trim()) nameInput.value = row.Name;
-      const pendingYears = DB.varisankhya.years.filter(y => row.status[y] !== "Paid");
+      const pendingYears = DB.varisankhya.years.filter(y => !String(y).includes("വാർഷിക") && !String(y).includes("കുടിശ്ശിക") && row.status[y] !== "Paid");
       if (!pendingYears.length) { container.innerHTML = `<span class="text-green-700 font-semibold">ഈ വീട്ടിൽ Pending വരിസംഖ്യ ഇല്ല (എല്ലാം Paid ആണ്).</span>`; return; }
       container.innerHTML = `
         <div class="text-xs font-bold text-red-700 mb-1.5">Pending വർഷങ്ങൾ (Paid ആക്കേണ്ടവ ടിക് ചെയ്യുക):</div>
@@ -1090,7 +1150,7 @@
         </div>`;
     }
 
-    // 5. THARLIYA ACCOUNT (WITH ROW DISPLAY/UNDISPLAY & SUMMARY DISPLAY/UNDISPLAY)
+    // 5. THARLIYA ACCOUNT
     function renderTharliyaPage(box) {
       const sortByDate = (a, b) => String(a.Date || "").localeCompare(String(b.Date || ""));
       const incRows = DB.tharliya.filter(r => r.Type !== "Expense").sort(sortByDate);
@@ -1291,14 +1351,13 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL (MEMBER VIEW: SHOWS ONLY DISPLAYED SUMMARIES & EXPENSES FROM THARLIYA, COLLECTION 1, COLLECTION 2)
+    // 6. RELIEF CELL (MEMBER VIEW)
     function renderReliefCellPage(box) {
       const vis = getMemberPageVisibility();
       const thVis = getSummaryVisibility("tharliya");
       const c1Vis = getSummaryVisibility("collection1");
       const c2Vis = getSummaryVisibility("collection2");
 
-      // Tharliya Income & Expenses (Displayed)
       const thIncAll = DB.tharliya.filter(r => r.Type !== "Expense");
       const thIncDisp = thIncAll.filter(r => String(r.Display).toLowerCase() === "display");
       const thPaidTot = thIncAll.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
@@ -1320,7 +1379,6 @@
         return list.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-4 text-center">${list.join("")}</div>` : '';
       };
 
-      // Collection 1 & 2 Displayed Expenses
       const c1Rows = DB.collection1 || [];
       const c1Paid = c1Rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
       const c1Unpaid = c1Rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
@@ -1391,7 +1449,7 @@
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE (WITH SUMMARY CONTROLS & EXPENSE ENTRY)
+    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
