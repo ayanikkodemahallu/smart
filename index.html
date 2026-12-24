@@ -39,7 +39,7 @@
       <button onclick="showAuthTab('admin')" id="tabAdminBtn" class="flex-1 py-2 font-semibold text-slate-500">Admin Login</button>
     </div>
 
-    <!-- MEMBER LOGIN (WITH PASSWORD) -->
+    <!-- MEMBER LOGIN (WITH PASSWORD & FORGOT PASSWORD) -->
     <form id="memberLoginForm" onsubmit="handleMemberLogin(event)" class="space-y-4">
       <div>
         <label class="block text-sm font-medium mb-1">രജിസ്റ്റർ ചെയ്ത Mobile Number</label>
@@ -50,6 +50,9 @@
         <input type="password" id="memLoginPassword" required class="w-full border rounded-lg p-2.5" placeholder="Secretary നൽകിയ Password">
       </div>
       <button type="submit" class="w-full bg-emerald-600 text-white py-2.5 rounded-lg font-semibold hover:bg-emerald-700">Login</button>
+      <div class="text-center pt-1">
+        <button type="button" onclick="handleForgotPassword()" class="text-sm text-emerald-700 hover:underline font-semibold">Forgot Password?</button>
+      </div>
     </form>
 
     <!-- MEMBER REGISTER (SENDS WHATSAPP TO ADMIN) -->
@@ -162,7 +165,7 @@
         title: "Transfer Certificate Application Form",
         description: "ട്രൻസ്ഫർ് സർട്ടിഫിക്കറ്റിനുള്ള അപേക്ഷാ ഫോം",
         url: "https://drive.google.com/file/d/1Q-GjaWKAw1mOgHv0xXKg5q6wYuFVHAqo/view?usp=drive_link",
-        pdfUrl: "https://drive.google.com/uc?export=download&id1Q-GjaWKAw1mOgHv0xXKg5q6wYuFVHAqo-",
+        pdfUrl: "https://drive.google.com/uc?export=download&id=1Q-GjaWKAw1mOgHv0xXKg5q6wYuFVHAqo",
         icon: "📄"
       }
     ];
@@ -434,6 +437,33 @@
       }
     }
 
+    // FORGOT PASSWORD (SENDS WHATSAPP TO ADMIN)
+    function handleForgotPassword() {
+      const mob = document.getElementById("memLoginMobile").value.trim();
+      if (!mob) {
+        alert("ദയവായി ആദ്യം നിങ്ങളുടെ രജിസ്റ്റർ ചെയ്ത Mobile Number ടൈപ്പ് ചെയ്യുക.");
+        document.getElementById("memLoginMobile").focus();
+        return;
+      }
+
+      const found = DB.members.find(m => String(m.Mobile).replace(/^'/, "").trim() === mob);
+      if (!found) {
+        alert("ഈ മൊബൈൽ നമ്പർ രജിസ്റ്റർ ചെയ്തിട്ടില്ല!");
+        return;
+      }
+
+      const houseNo = String(found.HouseNo || "").trim();
+      const memberName = String(found.Name || "").trim();
+      const houseRow = DB.varisankhya.rows.find(r => String(r.HouseNo).trim() === houseNo);
+      const houseName = houseRow ? houseRow.Name : "";
+
+      const wa = DB.settings.AdminWhatsApp || "919876543210";
+      const msg = encodeURIComponent(
+        `Mobile Number: ${mob}\nHouse No.: ${houseNo}\nName: ${houseName}\nMember Name: ${memberName}\n\nഎന്റെ Password മറന്നുപോയി. Password അയച്ചു തരുമോ?`
+      );
+      window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+    }
+
     // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN (House No, Name, Member Name, Relation, Mobile)
     async function handleRegister(e) {
       e.preventDefault();
@@ -700,6 +730,53 @@
       reader.readAsText(file);
     }
 
+    // CHANGE PASSWORD HANDLERS (MEMBER)
+    function toggleChangePasswordBox() {
+      document.getElementById("changePassBox").classList.toggle("hidden");
+    }
+
+    async function handleChangePassword(e) {
+      e.preventDefault();
+      const oldPass = document.getElementById("cpOld").value.trim();
+      const newPass = document.getElementById("cpNew").value.trim();
+      const confirmPass = document.getElementById("cpConfirm").value.trim();
+
+      if (newPass !== confirmPass) {
+        alert("New Password ഉം Confirm Password ഉം ഒന്നല്ല!");
+        return;
+      }
+
+      const member = DB.members.find(m => String(m.Mobile).replace(/^'/, "").trim() === String(SESSION.mobile).trim());
+      if (!member) {
+        alert("Member വിവരങ്ങൾ കണ്ടെത്തിയില്ല!");
+        return;
+      }
+
+      const currentPass = String(member.Password || "").trim();
+      if (oldPass !== currentPass) {
+        alert("Old Password തെറ്റാണ്!");
+        return;
+      }
+
+      const res = await apiCall({
+        action: "changeMemberPassword",
+        mobile: SESSION.mobile,
+        oldPassword: oldPass,
+        newPassword: newPass
+      });
+
+      if (res.success) {
+        alert("Password വിജയകരമായി മാറ്റി!");
+        await loadAllData();
+        document.getElementById("cpOld").value = "";
+        document.getElementById("cpNew").value = "";
+        document.getElementById("cpConfirm").value = "";
+        document.getElementById("changePassBox").classList.add("hidden");
+      } else {
+        alert(res.message || "Password മാറ്റാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.");
+      }
+    }
+
     // MEMBER VARISANKHYA
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
@@ -738,6 +815,35 @@
       const grandTotal = arrearsAmt + unpaidTotal;
 
       box.innerHTML = `
+        <div class="mb-4">
+          <div class="flex justify-end">
+            <button type="button" onclick="toggleChangePasswordBox()" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-1.5 rounded-lg text-sm font-semibold shadow-sm transition">
+              Change Password
+            </button>
+          </div>
+          <div id="changePassBox" class="hidden mt-3 p-4 bg-slate-50 border border-slate-300 rounded-xl max-w-md ml-auto">
+            <h4 class="font-bold text-slate-800 mb-3 text-sm">Change Password</h4>
+            <form onsubmit="handleChangePassword(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Old Password</label>
+                <input type="password" id="cpOld" required class="w-full border rounded-lg p-2 text-sm bg-white" placeholder="നിലവിലുള്ള Password">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">New Password</label>
+                <input type="password" id="cpNew" required class="w-full border rounded-lg p-2 text-sm bg-white" placeholder="പുതിയ Password">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Confirm Password</label>
+                <input type="password" id="cpConfirm" required class="w-full border rounded-lg p-2 text-sm bg-white" placeholder="പുതിയ Password ഒന്നുകൂടി ടൈപ്പ് ചെയ്യുക">
+              </div>
+              <div class="flex gap-2">
+                <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-semibold">Update Password</button>
+                <button type="button" onclick="toggleChangePasswordBox()" class="bg-slate-400 hover:bg-slate-500 text-white px-3 rounded-lg text-sm font-semibold">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
         <div id="houseResult" class="mb-4">
           ${!row
             ? `<p class="text-red-500">നിങ്ങളുടെ വീട് നമ്പർ (${SESSION.houseNo || '-'}) വരിസംഖ്യ ലിസ്റ്റിൽ കണ്ടെത്തിയില്ല.</p>`
@@ -2093,7 +2199,7 @@
         await deferredPrompt.userChoice;
         deferredPrompt = null;
       } else {
-        alert("നിങ്ങളുടെ ബ്രൗസർ മെനു (⋮ അല്ലെങ്കിൽ Share) തുറന്ന് 'Install app' / 'Add to Home Screen' ക്ലിക്ക് ചെയ്യുക.");
+        alert("");
       }
     }
   </script>
