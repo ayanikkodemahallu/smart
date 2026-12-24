@@ -271,6 +271,7 @@
       collection2: [],
       collectionExpenses: [],
       blood: [],
+      committee: [],
       settings: {}
     };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
@@ -356,6 +357,7 @@
       collection1: true,
       collection2: true,
       blood: true,
+      committee: true,
       forms: true,
       qr_varisankhya: true,
       qr_tharliya: true
@@ -410,6 +412,7 @@
         if (!DB.settings) DB.settings = {};
         if (!DB.collection2) DB.collection2 = [];
         if (!DB.collectionExpenses) DB.collectionExpenses = [];
+        if (!DB.committee) DB.committee = [];
         populateHouseDropdown();
       }
     }
@@ -472,7 +475,6 @@
       const relation = document.getElementById("regRelation").value.trim();
       const mob = document.getElementById("regMobile").value.trim();
 
-      // വരിസംഖ്യ ലിസ്റ്റിൽ നിന്ന് വീട്ടുനാഥന്റെ പേര് (Name) കണ്ടെത്തുന്നു
       const houseRow = DB.varisankhya.rows.find(r => String(r.HouseNo).trim() === houseNo);
       const houseName = houseRow ? houseRow.Name : "";
 
@@ -559,8 +561,9 @@
             { id: "collection1", label: "7. കളക്ഷൻ 1" },
             { id: "collection2", label: "8. കളക്ഷൻ 2" },
             { id: "blood", label: "9. Blood Details" },
-            { id: "forms", label: "10. Forms" },
-            { id: "settings", label: "11. Settings" }
+            { id: "committee", label: "10. കമ്മിറ്റി" },
+            { id: "forms", label: "11. Forms" },
+            { id: "settings", label: "12. Settings" }
           ]
         : [
             ...(vis.mem_varisankhya ? [{ id: "mem_varisankhya", label: "വരിസംഖ്യ" }] : []),
@@ -568,6 +571,7 @@
             ...(vis.collection1 ? [{ id: "collection1", label: "കളക്ഷൻ 1" }] : []),
             ...(vis.collection2 ? [{ id: "collection2", label: "കളക്ഷൻ 2" }] : []),
             ...(vis.blood ? [{ id: "blood", label: "Blood Details" }] : []),
+            ...(vis.committee ? [{ id: "committee", label: "കമ്മിറ്റി" }] : []),
             ...(vis.forms ? [{ id: "forms", label: "Forms" }] : [])
           ];
 
@@ -599,6 +603,7 @@
       if (id === "collection1") return renderCollectionPage(box, 1);
       if (id === "collection2") return renderCollectionPage(box, 2);
       if (id === "blood") return renderBloodPage(box);
+      if (id === "committee") return renderCommitteePage(box);
       if (id === "forms") return renderFormsPage(box);
       if (id === "settings") return renderSettingsPage(box);
     }
@@ -631,7 +636,45 @@
       `;
     }
 
-    // 10. FORMS PAGE
+    // 10. COMMITTEE PAGE (Google Sheet - 'Committee' Tab)
+    function renderCommitteePage(box) {
+      const list = DB.committee || [];
+      box.innerHTML = `
+        <h3 class="text-lg font-bold mb-2 text-emerald-800">കമ്മിറ്റി ഭാരവാഹികൾ</h3>
+        <p class="text-sm text-slate-500 mb-4">നിലവിലുള്ള കമ്മിറ്റി അംഗങ്ങളുടെ വിവരങ്ങൾ.</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border">
+            <thead class="bg-emerald-50 text-emerald-900">
+              <tr>
+                <th class="border p-2.5 text-left">സ്ഥാനം</th>
+                <th class="border p-2.5 text-left">പേര്</th>
+                <th class="border p-2.5 text-left">ഫോൺ നമ്പർ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.length ? list.map(r => {
+                const pos = r["സ്ഥാനം"] || r.Position || "";
+                const name = r["പേര്"] || r.Name || "";
+                const phone = String(r["ഫോൺ നമ്പർ"] || r.Phone || r.Mobile || "").replace(/^'/, "").trim();
+                return `
+                  <tr class="hover:bg-slate-50">
+                    <td class="border p-2.5 font-semibold text-emerald-800">${pos}</td>
+                    <td class="border p-2.5 font-medium">${name}</td>
+                    <td class="border p-2.5 whitespace-nowrap">
+                      ${phone ? `
+                        <span class="font-semibold mr-2">${phone}</span>
+                        <a href="tel:${phone}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-xs font-semibold">Call</a>
+                      ` : '-'}
+                    </td>
+                  </tr>`;
+              }).join("") : `<tr><td colspan="3" class="text-center p-5 text-slate-400">കമ്മിറ്റി വിവരങ്ങൾ ചേർത്തിട്ടില്ല.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // 11. FORMS PAGE
     function renderFormsPage(box) {
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-2">Forms (അപേക്ഷാ ഫോമുകൾ)</h3>
@@ -654,7 +697,7 @@
       `;
     }
 
-    // 11. SETTINGS PAGE
+    // 12. SETTINGS PAGE
     function renderSettingsPage(box) {
       const vis = getMemberPageVisibility();
       const items = [
@@ -663,6 +706,7 @@
         { key: "collection1", label: "കളക്ഷൻ 1 (Collection 1)" },
         { key: "collection2", label: "കളക്ഷൻ 2 (Collection 2)" },
         { key: "blood", label: "Blood Details" },
+        { key: "committee", label: "കമ്മിറ്റി (Committee)" },
         { key: "forms", label: "Forms (അപേക്ഷാ ഫോമുകൾ)" },
         { key: "qr_varisankhya", label: "വരിസംഖ്യ / കളക്ഷൻ QR Code (Member Login)" },
         { key: "qr_tharliya", label: "തർളിയ റിലീഫ് സെൽ QR Code (Member Login)" }
@@ -2199,7 +2243,7 @@
         await deferredPrompt.userChoice;
         deferredPrompt = null;
       } else {
-        alert("App Already Install ചെയ്തിട്ടുണ്ട്");
+         alert("App Already Install ചെയ്തിട്ടുണ്ട്");
       }
     }
   </script>
