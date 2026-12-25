@@ -2046,7 +2046,7 @@
         if (!editId) {
           const wa = DB.settings.AdminWhatsApp || "919876543210";
           const msg = encodeURIComponent(
-            `പുതിയ Blood Donor രജിസ്ട്രേഷൻ:\nGroup: ${d.bloodGroup}\nName: ${d.name}\nHouse: ${d.house}\nFather: ${d.fatherName}\nMobile: ${d.mobile}\nLogin ID: ${d.loginID}`
+            `പുതിയ Blood Donor രജിസ്ട്രേഷൻ:\nGroup: ${d.bloodGroup}\nName: ${d.name}\nHouse: ${d.house}\nFather: ${d.fatherName}\nMobile: ${d.mobile}`
           );
           window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
         }
