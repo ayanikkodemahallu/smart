@@ -127,8 +127,8 @@
 
     // 1. Permanent UPI QR Codes
     const UPI_CONFIG = {
-      varisankhya: { id: "cmmishab@oksbi", name: "Tharliya Mahallu" },
-      tharliya: { id: "cmmishab@okicici", name: "Tharliya Relief Cell" }
+      varisankhya: { id: "cmmishab-2@okicici", name: "Tharliya Mahallu" },
+      tharliya: { id: "cmmishab@okaxis", name: "Tharliya Relief Cell" }
     };
 
     // 2. Forms Links
@@ -983,9 +983,6 @@
               <div class="flex flex-wrap justify-center gap-2">
                 <button type="button" onclick="copySelectedAmount()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
                   Copy Amount
-                </button>
-                <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
-                  Copy UPI ID
                 </button>
               </div>
               <button type="button" onclick="startMemberVarisankhyaPayment('${row.HouseNo}', '${String(row.Name).replace(/'/g, "\\'")}')" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow inline-flex items-center gap-2">
