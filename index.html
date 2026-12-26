@@ -123,15 +123,15 @@
     <main id="pageContent" class="bg-white p-5 rounded-xl shadow"></main>
   </div>
 
-  <!-- RECEIPT POSTER MODAL -->
+  <!-- RECEIPT POSTER MODAL (4:5 Ratio) -->
   <div id="posterModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-4">
       <div class="flex justify-between items-center border-b pb-2">
-        <h3 class="font-bold text-emerald-800">രസീത് പോസ്റ്റർ</h3>
+        <h3 class="font-bold text-emerald-800">രസീത് പോസ്റ്റർ (4:5)</h3>
         <button onclick="closePosterModal()" class="text-slate-500 hover:text-black font-bold text-lg">✕</button>
       </div>
       <div class="flex justify-center">
-        <div id="posterCaptureBox" class="relative w-[360px] h-[450px] rounded-xl overflow-hidden border shadow-md"></div>
+        <div id="posterCaptureBox" data-template-url="" class="relative w-[360px] h-[450px] aspect-[4/5] rounded-xl overflow-hidden border shadow-md"></div>
       </div>
       <div class="flex flex-wrap gap-2 justify-center">
         <button type="button" onclick="downloadPosterPNG()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Download PNG</button>
@@ -140,54 +140,30 @@
     </div>
   </div>
 
-  <!-- MEMBER PAYMENT POSTER MODAL -->
-  <div id="memPosterModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-md w-full p-4 shadow-2xl space-y-4">
-      <div class="flex justify-between items-center border-b pb-2">
-        <h3 class="font-bold text-emerald-800">പേയ്മെന്റ് രസീത് പോസ്റ്റർ</h3>
-        <button onclick="closeMemberPosterModal()" class="text-slate-500 hover:text-black font-bold text-lg">✕</button>
-      </div>
-      <div class="flex justify-center">
-        <div id="memPosterCaptureBox" class="relative w-[360px] h-[450px] rounded-xl overflow-hidden border shadow-md"></div>
-      </div>
-      <div class="flex flex-wrap gap-2 justify-center">
-        <button type="button" onclick="downloadMemberPosterPNG()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Download PNG</button>
-        <button type="button" onclick="sendMemberPayToSecretary()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Send to Secretary</button>
-      </div>
-    </div>
-  </div>
-
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbwW8W6AYkfvpPMj63GgoO5gO7MYr0v9JoDPp5_HZdiwPizjg1piBVW3-BowD0kFWNA-Ng/exec";
 
     const UPI_CONFIG = {
-      varisankhya: { id: "cmmishab@oksbi", name: "Tharliya Mahallu" },
+      varisankhya: { id: "cmmishab-2@okicici", name: "Tharliya Mahallu" },
       tharliya: { id: "cmmishab@okaxis", name: "Tharliya Relief Cell" }
     };
 
+    // 4:5 Ratio Receipt Template & Style Config (360x450)
     const POSTER_CONFIG = {
-      backgroundImage: "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgDHmtW3HJreqnqSwwJelE2XUNCyu6-Im6XYJHfzJZQJ9UONYzMSK_MgTbC4xYrH5GGDbC0uzsI76fumgoJHgwCzf0trudvhGytTBQNCs1hC1Yg6V-knum21ZK7jmyd8yWSTcURKtrzeLIsePz-4xW85VaEH58Zqsl225iRF5z7i31W1-qT8y2QKyjyh5k/s1350/recipt4.jpeg",
+      ratio: "4:5",
+      width: 360,
+      height: 450,
+      backgroundImage: "", // Template image URL (e.g. "https://.../template-4x5.png")
       backgroundColor: "linear-gradient(135deg, #064e3b 0%, #047857 55%, #10b981 100%)",
       fields: {
-        title:       { top: 28,  left: 20, width: 320, size: 22, color: "#fef08a", align: "center", weight: "700" },
-        receiptNo:   { top: 76,  left: 24, width: 160, size: 13, color: "#ffffff", align: "left",   weight: "600" },
-        date:        { top: 76,  left: 176,width: 160, size: 13, color: "#ffffff", align: "right",  weight: "600" },
-        name:        { top: 135, left: 24, width: 312, size: 20, color: "#ffffff", align: "center", weight: "700" },
-        description: { top: 175, left: 24, width: 312, size: 14, color: "#d1fae5", align: "center", weight: "400" },
-        head:        { top: 225, left: 24, width: 312, size: 14, color: "#fde68a", align: "center", weight: "600" },
-        amount:      { top: 270, left: 24, width: 312, size: 32, color: "#ffffff", align: "center", weight: "700" },
-        footer:      { top: 390, left: 24, width: 312, size: 13, color: "#ecfdf5", align: "center", weight: "600", text: "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ.." }
-      }
-    };
-
-    const MEMBER_POSTER_CONFIG = {
-      backgroundImage: "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgDHmtW3HJreqnqSwwJelE2XUNCyu6-Im6XYJHfzJZQJ9UONYzMSK_MgTbC4xYrH5GGDbC0uzsI76fumgoJHgwCzf0trudvhGytTBQNCs1hC1Yg6V-knum21ZK7jmyd8yWSTcURKtrzeLIsePz-4xW85VaEH58Zqsl225iRF5z7i31W1-qT8y2QKyjyh5k/s1350/recipt4.jpeg",
-      backgroundColor: "linear-gradient(135deg, #065f46 0%, #059669 100%)",
-      fields: {
-        houseNo: { top: 75,  left: 24, width: 312, size: 18, color: "#fef08a", align: "center", weight: "700" },
-        name:    { top: 120, left: 24, width: 312, size: 20, color: "#ffffff", align: "center", weight: "700" },
-        years:   { top: 180, left: 24, width: 312, size: 14, color: "#ecfdf5", align: "center", weight: "600" },
-        amount:  { top: 255, left: 24, width: 312, size: 34, color: "#ffffff", align: "center", weight: "700" }
+        title:       { top: 28,  left: 20,  width: 320, size: 22, color: "#fef08a", align: "center", weight: "700" },
+        receiptNo:   { top: 76,  left: 24,  width: 160, size: 13, color: "#ffffff", align: "left",   weight: "600" },
+        date:        { top: 76,  left: 176, width: 160, size: 13, color: "#ffffff", align: "right",  weight: "600" },
+        name:        { top: 135, left: 24,  width: 312, size: 20, color: "#ffffff", align: "center", weight: "700" },
+        description: { top: 175, left: 24,  width: 312, size: 14, color: "#d1fae5", align: "center", weight: "400" },
+        head:        { top: 225, left: 24,  width: 312, size: 14, color: "#fde68a", align: "center", weight: "600" },
+        amount:      { top: 270, left: 24,  width: 312, size: 32, color: "#ffffff", align: "center", weight: "700" },
+        footer:      { top: 390, left: 24,  width: 312, size: 13, color: "#ecfdf5", align: "center", weight: "600", text: "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ.." }
       }
     };
 
@@ -266,7 +242,6 @@
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
     let SELECTED_MONTH = new Date().toISOString().slice(0, 7);
     let CURRENT_POSTER_ENTRY = null;
-    let PENDING_MEM_PAYMENT = null;
 
     function createPosterField(cfg, text) {
       const el = document.createElement("div");
@@ -283,15 +258,23 @@
       return el;
     }
 
+    function applyPosterTemplate(box) {
+      const attrUrl = (box.getAttribute("data-template-url") || "").trim();
+      const tplUrl = attrUrl || (POSTER_CONFIG.backgroundImage || "").trim();
+      box.style.width = (POSTER_CONFIG.width || 360) + "px";
+      box.style.height = (POSTER_CONFIG.height || 450) + "px";
+      box.style.background = tplUrl
+        ? `url('${tplUrl}') center/cover no-repeat`
+        : POSTER_CONFIG.backgroundColor;
+    }
+
     function openReceiptPoster(id) {
       const r = (DB.income || []).find(x => String(x.ID) === String(id));
       if (!r) return;
       CURRENT_POSTER_ENTRY = r;
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      box.style.background = POSTER_CONFIG.backgroundImage
-        ? `url('${POSTER_CONFIG.backgroundImage}') center/cover no-repeat`
-        : POSTER_CONFIG.backgroundColor;
+      applyPosterTemplate(box);
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
@@ -311,9 +294,7 @@
       CURRENT_POSTER_ENTRY = Object.assign({}, r, { Head: num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2" });
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      box.style.background = POSTER_CONFIG.backgroundImage
-        ? `url('${POSTER_CONFIG.backgroundImage}') center/cover no-repeat`
-        : POSTER_CONFIG.backgroundColor;
+      applyPosterTemplate(box);
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, num === 1 ? "കളക്ഷൻ 1 രസീത്" : "കളക്ഷൻ 2 രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
@@ -403,29 +384,29 @@
       return (DB.collectionExpenses || []).filter(r => String(r.CollectionKey) === String(key));
     }
 
-    // QR Fix: Client-side qrcode-generator + quickchart.io / qrserver.com fallback
-    function buildUpiLink(type, amount = null) {
+    // QR Fix: Client-side qrcode-generator + quickchart.io / qrserver.com fallback (no click-to-pay)
+    function buildUpiPayload(type, amount = null) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
       const amtParam = (amount && Number(amount) > 0) ? `&am=${Math.round(Number(amount))}` : "";
       return `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}${amtParam}&cu=INR`;
     }
 
     function getQR(type, amount = null) {
-      const upiLink = buildUpiLink(type, amount);
+      const payload = buildUpiPayload(type, amount);
       if (typeof qrcode === "function") {
         try {
           const qr = qrcode(0, "M");
-          qr.addData(upiLink);
+          qr.addData(payload);
           qr.make();
           return qr.createDataURL(6, 4);
         } catch (e) {}
       }
-      return `https://quickchart.io/qr?size=250&text=${encodeURIComponent(upiLink)}`;
+      return `https://quickchart.io/qr?size=250&text=${encodeURIComponent(payload)}`;
     }
 
     function getQRFallback(type, amount = null) {
-      const upiLink = buildUpiLink(type, amount);
-      return `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`;
+      const payload = buildUpiPayload(type, amount);
+      return `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(payload)}`;
     }
 
     function copyUPI(type) {
@@ -453,27 +434,20 @@
 
     function renderQRBlock(type, title, amount = null) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
-      const upiLink = buildUpiLink(type, amount);
       const qrSrc = getQR(type, amount);
       const qrFallback = getQRFallback(type, amount);
       return `
         <div class="border-t pt-5 mt-6 text-center">
           <h4 class="font-bold text-emerald-700 mb-2">${title}</h4>
-          <a href="${upiLink}" title="പണമയക്കാൻ QR കോഡ് സ്കാൻ ചെയ്യുക" class="inline-block group transition transform active:scale-95">
-            <img src="${qrSrc}" onerror="this.onerror=null; this.src='${qrFallback}';" alt="${title}" class="w-48 h-48 mx-auto border-2 border-emerald-200 group-hover:border-emerald-500 rounded-xl shadow bg-white p-2 object-contain cursor-pointer">
-            <span class="block text-[11px] text-emerald-700 font-semibold mt-1.5 group-hover:underline">പണമയക്കാൻ QR കോഡ് സ്കാൻ ചെയ്യുക</span>
-          </a>
+          <div class="inline-block">
+            <img src="${qrSrc}" onerror="this.onerror=null; this.src='${qrFallback}';" alt="${title}" class="w-48 h-48 mx-auto border-2 border-emerald-200 rounded-xl shadow bg-white p-2 object-contain select-none">
+          </div>
           <div class="mt-3 flex flex-col items-center gap-2">
             <span class="text-xs font-mono bg-slate-100 px-3 py-1 rounded border text-slate-700">${cfg.id}</span>
-            <div class="flex flex-wrap justify-center gap-2 mt-1">
-              <a href="${upiLink}" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-bold shadow inline-flex items-center gap-1.5">
-                <span>Pay Online</span>
-              </a>
-              <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-                Copy UPI ID
-              </button>
-            </div>
-            <p class="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Paytm വഴി നേരിട്ട് പണമയക്കാം (മൊബൈലിൽ)</p>
+            <button type="button" onclick="copyUPI('${type}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+              Copy UPI ID
+            </button>
+            <p class="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Paytm വഴി QR സ്കാൻ ചെയ്ത് പണമയക്കാം</p>
           </div>
         </div>
       `;
@@ -1105,7 +1079,6 @@
       const unpaidTotal = Math.round(unpaidCount * yearlyRate);
       const grandTotal = Math.round(arrearsAmt + unpaidTotal);
 
-      const memUpiLink = buildUpiLink("varisankhya", grandTotal);
       const memQrSrc = getQR("varisankhya", grandTotal);
       const memQrFallback = getQRFallback("varisankhya", grandTotal);
 
@@ -1193,36 +1166,30 @@
 
         ${(vis.qr_varisankhya && grandTotal > 0 && row) ? `
           <div class="border-t pt-5 mt-6 text-center bg-white rounded-xl p-4 border shadow-sm">
-            <h4 class="font-bold text-emerald-700 mb-1">തിരഞ്ഞെടുത്ത തുക അടയ്ക്കുക (Pay Online)</h4>
+            <h4 class="font-bold text-emerald-700 mb-1">തിരഞ്ഞെടുത്ത തുക (QR സ്കാൻ ചെയ്ത് അടയ്ക്കുക)</h4>
             <div class="text-3xl font-bold text-emerald-800 mb-3" id="memSelectedTotalText">₹${Math.round(grandTotal)}</div>
-            <div class="flex flex-col items-center gap-2 mb-3">
-              <div class="flex flex-wrap justify-center gap-2">
-              </div>
-              <button type="button" onclick="startMemberVarisankhyaPayment('${row.HouseNo}', '${String(row.Name).replace(/'/g, "\\'")}')" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow inline-flex items-center gap-2">
-                <span>Pay Online (GPay / PhonePe / Paytm)</span>
+            <div class="flex flex-wrap justify-center gap-2 mb-3">
+              <button type="button" onclick="copySelectedAmount()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                Copy Amount
+              </button>
+              <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                Copy UPI ID
               </button>
             </div>
 
             <div class="my-4">
-              <a id="memQrLink" href="${memUpiLink}" title="Pay Online വഴി പണമടക്കാൻ കഴിഞ്ഞില്ല എങ്കിൽ QR കോഡ് സ്കാൻ  ചെയ്യുക" class="inline-block group transition transform active:scale-95">
-                <img id="memQrImg" src="${memQrSrc}" onerror="this.onerror=null; this.src='${memQrFallback}';" alt="Varisankhya QR Code" class="w-44 h-44 mx-auto border-2 border-emerald-200 group-hover:border-emerald-500 rounded-xl shadow bg-white p-2 object-contain cursor-pointer">
-                <span class="block text-[11px] text-emerald-700 font-semibold mt-1.5 group-hover:underline">Pay Online വഴി പണമടക്കാൻ കഴിഞ്ഞില്ല എങ്കിൽ QR കോഡ് സ്കാൻ  ചെയ്യുക</span>
-              </a>
+              <img id="memQrImg" src="${memQrSrc}" onerror="this.onerror=null; this.src='${memQrFallback}';" alt="Varisankhya QR Code" class="w-44 h-44 mx-auto border-2 border-emerald-200 rounded-xl shadow bg-white p-2 object-contain select-none">
             </div>
 
-            <div class="text-xs text-slate-500 mb-3">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
-            <div id="memPostPayAction" class="hidden mt-3 p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-left">
-              <p class="text-sm font-bold text-emerald-800 mb-2">പേയ്മെന്റ് പൂർത്തിയാക്കിയോ? പൂർത്തിയാക്കിയെങ്കിൽ..</p>
+            <div class="text-xs text-slate-500 mb-4">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
+
+            <div id="memPostPayAction" class="mt-3 p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-left">
+              <p class="text-sm font-bold text-emerald-800 mb-2">പേയ്മെന്റ് അടച്ച ശേഷം Transaction ID നൽകുക</p>
               <label class="block text-xs font-semibold text-slate-700 mb-1">UTR No / Transaction ID / Amount:</label>
-              <input type="text" id="memUtrNo" placeholder="Amount അല്ലെങ്കിൽ Transaction ID" class="w-full border rounded-lg p-2 text-sm bg-white mb-3">
-              <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="submitMemberPendingPayment()" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-bold shadow">
-                  Submit for Verification
-                </button>
-                <button type="button" onclick="openMemberPayPoster()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-                  പോസ്റ്റർ കാണുക
-                </button>
-              </div>
+              <input type="text" id="memUtrNo" placeholder="Transaction ID അല്ലെങ്കിൽ UTR No" class="w-full border rounded-lg p-2 text-sm bg-white mb-3">
+              <button type="button" onclick="submitMemberPendingPayment('${row.HouseNo}', '${String(row.Name).replace(/'/g, "\\'")}')" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-lg text-sm font-bold shadow">
+                Submit for Verification
+              </button>
               <p class="text-[11px] text-slate-600 mt-2">Admin പരിശോധിച്ചു Approve ചെയ്ത ശേഷമേ Paid ആയി മാറുകയുള്ളൂ.</p>
             </div>
           </div>
@@ -1262,10 +1229,8 @@
       const el = document.getElementById("memSelectedTotalText");
       if (el) el.innerText = `₹${total}`;
 
-      const linkEl = document.getElementById("memQrLink");
       const imgEl = document.getElementById("memQrImg");
       const amtVal = total > 0 ? total : null;
-      if (linkEl) linkEl.href = buildUpiLink("varisankhya", amtVal);
       if (imgEl) {
         imgEl.onerror = function() {
           this.onerror = null;
@@ -1275,119 +1240,39 @@
       }
     }
 
-    function startMemberVarisankhyaPayment(houseNo, houseName) {
+    async function submitMemberPendingPayment(houseNo, houseName) {
       const cbs = Array.from(document.querySelectorAll(".mem-pay-cb:checked"));
       if (!cbs.length) {
         alert("ദയവായി അടയ്ക്കേണ്ട കുടിശ്ശികയോ വർഷമോ ടിക് (✓) ചെയ്യുക.");
         return;
       }
+      const utr = (document.getElementById("memUtrNo")?.value || "").trim();
+      if (!utr) {
+        alert("ദയവായി GPay/PhonePe-ൽ കാണുന്ന UTR No / Transaction ID നൽകുക.");
+        return;
+      }
+
       const total = Math.round(cbs.reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0));
       const labels = cbs.map(cb => cb.dataset.label);
 
-      PENDING_MEM_PAYMENT = {
+      const res = await apiCall({
+        action: "submitPendingPayment",
+        date: new Date().toISOString().slice(0, 10),
         houseNo,
         houseName,
         memberName: SESSION.name || houseName,
         mobile: SESSION.mobile || "",
         years: labels.join(", "),
         amount: total,
-        date: new Date().toISOString().slice(0, 10)
-      };
-
-      const upiLink = buildUpiLink("varisankhya", total);
-      const postBox = document.getElementById("memPostPayAction");
-      if (postBox) postBox.classList.remove("hidden");
-      window.location.href = upiLink;
-    }
-
-    async function submitMemberPendingPayment() {
-      if (!PENDING_MEM_PAYMENT) return;
-      const utr = (document.getElementById("memUtrNo")?.value || "").trim();
-      if (!utr) {
-        alert("ദയവായി GPay/PhonePe-ൽ കാണുന്ന UTR No / Transaction ID / Amount നൽകുക.");
-        return;
-      }
-
-      const res = await apiCall({
-        action: "submitPendingPayment",
-        date: PENDING_MEM_PAYMENT.date,
-        houseNo: PENDING_MEM_PAYMENT.houseNo,
-        houseName: PENDING_MEM_PAYMENT.houseName,
-        memberName: PENDING_MEM_PAYMENT.memberName,
-        mobile: PENDING_MEM_PAYMENT.mobile,
-        years: PENDING_MEM_PAYMENT.years,
-        amount: Math.round(PENDING_MEM_PAYMENT.amount),
         utrNo: utr
       });
 
       if (res.success) {
         alert("നിങ്ങളുടെ പേയ്മെന്റ് വിവരങ്ങൾ (UTR: " + utr + ") Verification-നായി അയച്ചിട്ടുണ്ട്. Admin Approve ചെയ്താലുടൻ Paid ആയി മാറും.");
         await loadAllData();
-        openMemberPayPoster();
+        renderMemberVarisankhya(document.getElementById("pageContent"));
       } else {
         alert(res.message || "സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.");
-      }
-    }
-
-    function openMemberPayPoster() {
-      if (!PENDING_MEM_PAYMENT) return;
-      const p = PENDING_MEM_PAYMENT;
-      const box = document.getElementById("memPosterCaptureBox");
-      box.innerHTML = "";
-      box.style.background = MEMBER_POSTER_CONFIG.backgroundImage
-        ? `url('${MEMBER_POSTER_CONFIG.backgroundImage}') center/cover no-repeat`
-        : MEMBER_POSTER_CONFIG.backgroundColor;
-
-      const f = MEMBER_POSTER_CONFIG.fields;
-      box.appendChild(createPosterField(f.houseNo, String(p.houseNo)));
-      box.appendChild(createPosterField(f.name, String(p.houseName)));
-      box.appendChild(createPosterField(f.years, String(p.years)));
-      box.appendChild(createPosterField(f.amount, `₹${Math.round(Number(p.amount))}`));
-
-      document.getElementById("memPosterModal").classList.remove("hidden");
-    }
-
-    function closeMemberPosterModal() {
-      document.getElementById("memPosterModal").classList.add("hidden");
-    }
-
-    async function downloadMemberPosterPNG() {
-      const box = document.getElementById("memPosterCaptureBox");
-      try {
-        const canvas = await html2canvas(box, { useCORS: true, scale: 2, backgroundColor: null });
-        const a = document.createElement("a");
-        a.href = canvas.toDataURL("image/png");
-        a.download = `Varisankhya_${PENDING_MEM_PAYMENT?.houseNo || 'payment'}.png`;
-        a.click();
-      } catch (e) {
-        alert("Download Error: " + e.message);
-      }
-    }
-
-    async function sendMemberPayToSecretary() {
-      if (!PENDING_MEM_PAYMENT) return;
-      const box = document.getElementById("memPosterCaptureBox");
-      const wa = DB.settings.AdminWhatsApp || "919876543210";
-      const fileName = `Varisankhya_${PENDING_MEM_PAYMENT.houseNo || 'payment'}.png`;
-
-      try {
-        const canvas = await html2canvas(box, { useCORS: true, scale: 2, backgroundColor: null });
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-        const file = new File([blob], fileName, { type: "image/png" });
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file] });
-        } else {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = fileName;
-          a.click();
-          URL.revokeObjectURL(url);
-          window.open(`https://wa.me/${wa}`, "_blank");
-        }
-      } catch (e) {
-        alert("പോസ്റ്റർ അയക്കാൻ കഴിഞ്ഞില്ല: " + e.message);
       }
     }
 
@@ -1930,20 +1815,19 @@
       const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
       const balance = paidTot - expTot;
 
-      const thUpiLink = buildUpiLink("tharliya");
       const thQrSrc = getQR("tharliya");
       const thQrFallback = getQRFallback("tharliya");
 
       box.innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
           <h3 class="text-lg font-bold">തർളിയ Account</h3>
-          <a href="${thUpiLink}" title="പണമയക്കാൻ ക്ലിക്ക് ചെയ്യുക" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl p-2 px-4 flex items-center gap-3 transition">
-            <img src="${thQrSrc}" onerror="this.onerror=null; this.src='${thQrFallback}';" alt="QR Code" class="w-16 h-16 border rounded bg-white p-1 object-contain cursor-pointer">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2 px-4 flex items-center gap-3">
+            <img src="${thQrSrc}" onerror="this.onerror=null; this.src='${thQrFallback}';" alt="QR Code" class="w-16 h-16 border rounded bg-white p-1 object-contain select-none">
             <div>
               <div class="font-bold text-emerald-800 text-sm">സഹായങ്ങൾ അയക്കുക</div>
-              <div class="text-xs text-slate-600">Pay Online വഴി പണമടക്കാൻ കഴിഞ്ഞില്ല എങ്കിൽ QR കോഡ് സ്കാൻ  ചെയ്യുക</div>
+              <div class="text-xs text-slate-600">QR Code സ്കാൻ ചെയ്യുക</div>
             </div>
-          </a>
+          </div>
         </div>
 
         ${renderAdminSummaryControl("tharliya", "tharliya", { total: totalInc, expense: expTot, balance, paid: paidTot, unpaid: unpaidTot })}
@@ -2108,9 +1992,7 @@
       CURRENT_POSTER_ENTRY = Object.assign({}, r, { Head: "തർളിയ" });
       const box = document.getElementById("posterCaptureBox");
       box.innerHTML = "";
-      box.style.background = POSTER_CONFIG.backgroundImage
-        ? `url('${POSTER_CONFIG.backgroundImage}') center/cover no-repeat`
-        : POSTER_CONFIG.backgroundColor;
+      applyPosterTemplate(box);
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "തർളിയ രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
@@ -2250,7 +2132,7 @@
             </div>
           ` : ''}
 
-          ${vis.qr_varisankhya ? renderQRBlock('varisankhya', `${title} — പണമയക്കാൻ QR Code സ്കാൻ ചെയ്യുക`) : ''}
+          ${vis.qr_varisankhya ? renderQRBlock('varisankhya', `${title} — QR Code സ്കാൻ ചെയ്യുക`) : ''}
         `;
         return;
       }
