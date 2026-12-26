@@ -1047,7 +1047,7 @@
       };
 
       const cfg = UPI_CONFIG.varisankhya;
-      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${total}&cu=INR`;
 
       const postBox = document.getElementById("memPostPayAction");
       if (postBox) postBox.classList.remove("hidden");
