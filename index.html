@@ -39,7 +39,7 @@
       <button onclick="showAuthTab('admin')" id="tabAdminBtn" class="flex-1 py-2 font-semibold text-slate-500">Admin Login</button>
     </div>
 
-    <!-- MEMBER LOGIN (WITH PASSWORD & FORGOT PASSWORD) -->
+    <!-- MEMBER LOGIN -->
     <form id="memberLoginForm" onsubmit="handleMemberLogin(event)" class="space-y-4">
       <div>
         <label class="block text-sm font-medium mb-1">രജിസ്റ്റർ ചെയ്ത Mobile Number</label>
@@ -55,7 +55,7 @@
       </div>
     </form>
 
-    <!-- MEMBER REGISTER (SENDS WHATSAPP TO ADMIN) -->
+    <!-- MEMBER REGISTER -->
     <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-3">
       <div>
         <label class="block text-sm font-medium mb-1">പേര് *</label>
@@ -213,10 +213,8 @@
       if (renderFnName === "collection2") renderCollectionPage(box, 2);
     }
 
-    // Safe Display Checker
     const isRowDisplayed = (r) => String(r.Display || "").trim().toLowerCase() === "display";
 
-    // Get Collection 1 & 2 Expenses from Google Sheet DB
     function getLocalExpenses(key) {
       return (DB.collectionExpenses || []).filter(r => String(r.CollectionKey) === String(key));
     }
@@ -272,6 +270,7 @@
       collectionExpenses: [],
       blood: [],
       committee: [],
+      pendingPayments: [],
       settings: {}
     };
     let SESSION = JSON.parse(localStorage.getItem("committee_session") || "null");
@@ -350,7 +349,6 @@
       return h.includes("വരിസംഖ്യ") || h.includes("fee");
     }
 
-    // Member Page Visibility (Synced with Google Sheet DB.settings)
     const DEFAULT_MEMBER_PAGES = {
       mem_varisankhya: true,
       relief: true,
@@ -413,6 +411,7 @@
         if (!DB.collection2) DB.collection2 = [];
         if (!DB.collectionExpenses) DB.collectionExpenses = [];
         if (!DB.committee) DB.committee = [];
+        if (!DB.pendingPayments) DB.pendingPayments = [];
         populateHouseDropdown();
       }
     }
@@ -440,7 +439,6 @@
       }
     }
 
-    // FORGOT PASSWORD (SENDS WHATSAPP TO ADMIN)
     function handleForgotPassword() {
       const mob = document.getElementById("memLoginMobile").value.trim();
       if (!mob) {
@@ -467,7 +465,6 @@
       window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
     }
 
-    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN
     async function handleRegister(e) {
       e.preventDefault();
       const memberName = document.getElementById("regName").value.trim();
@@ -506,7 +503,6 @@
       }
     }
 
-    // MEMBER LOGIN WITH PASSWORD CHECK AGAINST GOOGLE SHEET
     async function handleMemberLogin(e) {
       e.preventDefault();
       const mob = document.getElementById("memLoginMobile").value.trim();
@@ -529,7 +525,6 @@
       initApp();
     }
 
-    // ADMIN LOGIN
     async function handleAdminLogin(e) {
       e.preventDefault();
       const mob = document.getElementById("adminMobile").value.trim();
@@ -640,7 +635,6 @@
       if (id === "settings") return renderSettingsPage(box);
     }
 
-    // HELPER: Summary Control Boxes
     function renderAdminSummaryControl(accKey, renderFnName, stats) {
       const vis = getSummaryVisibility(accKey);
       const items = [
@@ -806,7 +800,6 @@
       reader.readAsText(file);
     }
 
-    // CHANGE PASSWORD HANDLERS (MEMBER)
     function toggleChangePasswordBox() {
       document.getElementById("changePassBox").classList.toggle("hidden");
     }
@@ -853,7 +846,7 @@
       }
     }
 
-    // MEMBER VARISANKHYA (WITH SELECTABLE ARREARS & PENDING YEARS FOR PAY ONLINE)
+    // MEMBER VARISANKHYA (WITH SEQUENTIAL ALERT VALIDATION & UTR PENDING VERIFICATION)
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
@@ -937,12 +930,12 @@
                   </div>
                 </div>
 
-                ${grandTotal > 0 ? `<p class="text-xs font-semibold text-slate-600 mb-2">അടയ്ക്കേണ്ട കുടിശ്ശികയും വർഷങ്ങളും താഴെ ടിക് (✓) ചെയ്യുക:</p>` : ''}
+                ${grandTotal > 0 ? `<p class="text-xs font-semibold text-slate-600 mb-2">അടയ്ക്കേണ്ട കുടിശ്ശികയും വർഷങ്ങളും ക്രമപ്രകാരം ടിക് (✓) ചെയ്യുക:</p>` : ''}
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   ${arrearsAmt > 0 ? `
                     <label class="p-3 rounded-lg border text-center bg-amber-100 text-amber-900 border-amber-300 cursor-pointer flex flex-col items-center gap-1">
-                      <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="കുടിശ്ശിക (2021 വരെ)" data-amount="${arrearsAmt}" checked onchange="updateMemberSelectedTotal()">
+                      <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="കുടിശ്ശിക (2021 വരെ)" data-amount="${arrearsAmt}" checked onchange="updateMemberSelectedTotal(this)">
                       <div class="text-xs font-semibold">കുടിശ്ശിക (2021 വരെ)</div>
                       <div class="font-bold text-base">₹${arrearsAmt.toFixed(2)}</div>
                     </label>
@@ -958,7 +951,7 @@
                     }
                     return `
                       <label class="p-3 rounded-lg border text-center bg-red-50 text-red-800 border-red-300 cursor-pointer flex flex-col items-center gap-1 hover:bg-red-100">
-                        <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="${y}" data-amount="${yearlyRate}" checked onchange="updateMemberSelectedTotal()">
+                        <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="${y}" data-amount="${yearlyRate}" checked onchange="updateMemberSelectedTotal(this)">
                         <div class="text-xs font-semibold">${y}</div>
                         <div class="font-bold text-base">Unpaid (₹${yearlyRate})</div>
                       </label>`;
@@ -981,19 +974,53 @@
               </button>
             </div>
             <div class="text-xs text-slate-500 mb-3">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
-            <div id="memPostPayAction" class="hidden mt-3 p-3 bg-emerald-50 border border-emerald-300 rounded-xl">
-              <p class="text-sm font-semibold text-emerald-800 mb-2">പേയ്മെന്റ് പൂർത്തിയാക്കിയോ?</p>
-              <button type="button" onclick="openMemberPayPoster()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg text-sm font-bold shadow">
-                പോസ്റ്റർ Download ചെയ്യുക / സെക്രട്ടറിയ്ക്ക് അയക്കുക
-              </button>
+            <div id="memPostPayAction" class="hidden mt-3 p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-left">
+              <p class="text-sm font-bold text-emerald-800 mb-2">പേയ്മെന്റ് പൂർത്തിയാക്കിയോ?</p>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">UTR No / Transaction ID (12 അക്ക നമ്പർ):</label>
+              <input type="text" id="memUtrNo" placeholder="ഉദാ: 334512345678" class="w-full border rounded-lg p-2 text-sm bg-white mb-3">
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="submitMemberPendingPayment()" class="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-bold shadow">
+                  Submit for Verification
+                </button>
+                <button type="button" onclick="openMemberPayPoster()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                  പോസ്റ്റർ കാണുക
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-2">Admin പരിശോധിച്ചു Approve ചെയ്ത ശേഷമേ Paid ആയി മാറുകയുള്ളൂ.</p>
             </div>
           </div>
         ` : ''}`;
     }
 
-    function updateMemberSelectedTotal() {
-      const cbs = Array.from(document.querySelectorAll(".mem-pay-cb:checked"));
-      const total = cbs.reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0);
+    function updateMemberSelectedTotal(changedCb) {
+      const cbs = Array.from(document.querySelectorAll(".mem-pay-cb"));
+
+      if (changedCb) {
+        const idx = cbs.indexOf(changedCb);
+
+        if (changedCb.checked) {
+          for (let i = 0; i < idx; i++) {
+            if (!cbs[i].checked) {
+              changedCb.checked = false;
+              alert(`ദയവായി ആദ്യം '${cbs[i].dataset.label}' സെലക്ട് ചെയ്യുക.`);
+              return;
+            }
+          }
+        } else {
+          for (let i = idx + 1; i < cbs.length; i++) {
+            if (cbs[i].checked) {
+              changedCb.checked = true;
+              alert(`ദയവായി ആദ്യം '${cbs[i].dataset.label}' മുതൽ പുതിയ വർഷങ്ങൾ അൺടിക് ചെയ്യുക.`);
+              return;
+            }
+          }
+        }
+      }
+
+      const total = cbs
+        .filter(cb => cb.checked)
+        .reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0);
+
       const el = document.getElementById("memSelectedTotalText");
       if (el) el.innerText = `₹${total.toFixed(2)}`;
     }
@@ -1027,12 +1054,34 @@
       window.location.href = upiLink;
     }
 
-    // ആപ്പിലേക്ക് തിരിച്ചു വരുമ്പോൾ തനിയെ പോസ്റ്റർ കാണിക്കാൻ
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && PENDING_MEM_PAYMENT) {
-        openMemberPayPoster();
+    async function submitMemberPendingPayment() {
+      if (!PENDING_MEM_PAYMENT) return;
+      const utr = (document.getElementById("memUtrNo")?.value || "").trim();
+      if (!utr) {
+        alert("ദയവായി GPay/PhonePe-ൽ കാണുന്ന UTR No / Transaction ID നൽകുക.");
+        return;
       }
-    });
+
+      const res = await apiCall({
+        action: "submitPendingPayment",
+        date: PENDING_MEM_PAYMENT.date,
+        houseNo: PENDING_MEM_PAYMENT.houseNo,
+        houseName: PENDING_MEM_PAYMENT.houseName,
+        memberName: PENDING_MEM_PAYMENT.memberName,
+        mobile: PENDING_MEM_PAYMENT.mobile,
+        years: PENDING_MEM_PAYMENT.years,
+        amount: PENDING_MEM_PAYMENT.amount,
+        utrNo: utr
+      });
+
+      if (res.success) {
+        alert("നിങ്ങളുടെ പേയ്മെന്റ് വിവരങ്ങൾ (UTR: " + utr + ") Verification-നായി അയച്ചിട്ടുണ്ട്. Admin Approve ചെയ്താലുടൻ Paid ആയി മാറും.");
+        await loadAllData();
+        openMemberPayPoster();
+      } else {
+        alert(res.message || "സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.");
+      }
+    }
 
     function openMemberPayPoster() {
       if (!PENDING_MEM_PAYMENT) return;
@@ -1044,7 +1093,6 @@
         : MEMBER_POSTER_CONFIG.backgroundColor;
 
       const f = MEMBER_POSTER_CONFIG.fields;
-      // ലേബലുകൾ ഇല്ലാതെ മൂല്യങ്ങൾ (values) മാത്രം ചേർക്കുന്നു:
       box.appendChild(createPosterField(f.houseNo, String(p.houseNo)));
       box.appendChild(createPosterField(f.name, String(p.houseName)));
       box.appendChild(createPosterField(f.years, String(p.years)));
@@ -1081,13 +1129,9 @@
         const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
         const file = new File([blob], fileName, { type: "image/png" });
 
-        // മൊബൈലിൽ WhatsApp-ലേക്ക് പോസ്റ്റർ ഇമേജ് മാത്രം (ടെക്സ്റ്റ് ഇല്ലാതെ) ഷെയർ ചെയ്യാൻ:
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file]
-          });
+          await navigator.share({ files: [file] });
         } else {
-          // ഫയൽ നേരിട്ട് ഷെയർ ചെയ്യാൻ കഴിയാത്ത ബ്രൗസറുകളിൽ: പോസ്റ്റർ ഡൗൺലോഡ് ചെയ്ത് Admin-ന്റെ WhatsApp ചാറ്റ് തുറക്കുന്നു
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
@@ -1101,11 +1145,50 @@
       }
     }
 
-    // Admin Varisankhya
+    // ADMIN VARISANKHYA (WITH PENDING VERIFICATION TABLE & APPROVE/REJECT)
     function renderAdminVarisankhya(box) {
       const years = DB.varisankhya.years;
+      const pendingList = (DB.pendingPayments || []).filter(p => p.Status === "Pending Verification");
+      const pendingHtml = pendingList.length ? `
+        <div class="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-xl">
+          <h4 class="font-bold text-amber-900 mb-2">Pending Verification Payments (${pendingList.length})</h4>
+          <div class="overflow-x-auto bg-white rounded-lg border">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-amber-100 text-amber-900">
+                <tr>
+                  <th class="border p-2">Date</th>
+                  <th class="border p-2">House</th>
+                  <th class="border p-2">Member</th>
+                  <th class="border p-2">Years</th>
+                  <th class="border p-2">Amount</th>
+                  <th class="border p-2">UTR No</th>
+                  <th class="border p-2">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${pendingList.map(p => `
+                  <tr>
+                    <td class="border p-2 whitespace-nowrap">${formatDate(p.Date)}</td>
+                    <td class="border p-2 font-semibold">${p.HouseNo} - ${p.HouseName}</td>
+                    <td class="border p-2">${p.MemberName} (${String(p.Mobile || '').replace(/^'/,'')})</td>
+                    <td class="border p-2">${p.Years}</td>
+                    <td class="border p-2 font-bold">₹${Number(p.Amount || 0).toFixed(2)}</td>
+                    <td class="border p-2 font-mono font-bold text-blue-700">${String(p.UTRNo || '').replace(/^'/,'')}</td>
+                    <td class="border p-2 whitespace-nowrap">
+                      <button onclick="handleApprovePayment('${p.ID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded font-bold mr-1">Approve</button>
+                      <button onclick="handleApprovePayment('${p.ID}', 'Rejected')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded font-bold">Reject</button>
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : "";
+
       box.innerHTML = `
         <h3 class="text-lg font-bold mb-3">വരിസംഖ്യ (Admin)</h3>
+        ${pendingHtml}
         <input type="text" id="variFilter" oninput="filterVariTable()" placeholder="House No / Name തിരയുക..." class="border p-2 rounded-lg w-full mb-3">
         <div class="overflow-x-auto">
           <table class="w-full text-sm border-collapse border">
@@ -1117,6 +1200,22 @@
           </table>
         </div>`;
       filterVariTable();
+    }
+
+    async function handleApprovePayment(id, status) {
+      const msg = status === "Approved"
+        ? "ഈ പേയ്മെന്റ് Approve ചെയ്ത് വരിസംഖ്യ Paid ആക്കണോ?"
+        : "ഈ പേയ്മെന്റ് Reject ചെയ്യണോ?";
+      if (!confirm(msg)) return;
+
+      const res = await apiCall({ action: "approvePendingPayment", id, status });
+      if (res.success) {
+        alert(status === "Approved" ? "Approve ചെയ്തു! വരിസംഖ്യ Paid ആയി മാറി." : "പേയ്മെന്റ് Reject ചെയ്തു.");
+        await loadAllData();
+        renderAdminVarisankhya(document.getElementById("pageContent"));
+      } else {
+        alert(res.message || "പിശക് സംഭവിച്ചു.");
+      }
     }
 
     function filterVariTable() {
@@ -2324,8 +2423,6 @@
     };
 
     // MEMBER VARISANKHYA PAYMENT POSTER CONFIG
-    // നിങ്ങളുടെ പുതിയ template ലിങ്ക് backgroundImage-ൽ നൽകുക.
-    // top (%), left (%), fontSize (px), color എന്നിവ ഇവിടെ മാറ്റാം:
     const MEMBER_POSTER_CONFIG = {
       backgroundImage: "https://raw.githubusercontent.com/ayanikkodemahallu/smart/main/recipt3.jpeg",
       backgroundColor: "linear-gradient(135deg, #065f46 0%, #047857 100%)",
