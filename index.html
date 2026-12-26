@@ -467,7 +467,7 @@
       window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
     }
 
-    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN (House No, Name, Member Name, Relation, Mobile, Role)
+    // REGISTRATION WITH WHATSAPP MESSAGE TO ADMIN
     async function handleRegister(e) {
       e.preventDefault();
       const memberName = document.getElementById("regName").value.trim();
@@ -529,13 +529,12 @@
       initApp();
     }
 
-    // ADMIN LOGIN (Checks Google Sheet Members Role === 'Admin' first, then Default Settings)
+    // ADMIN LOGIN
     async function handleAdminLogin(e) {
       e.preventDefault();
       const mob = document.getElementById("adminMobile").value.trim();
       const pass = document.getElementById("adminPass").value.trim();
 
-      // 1. Google Sheet-ലെ Members ടാബിൽ Role 'Admin' ആണോ എന്ന് പരിശോധിക്കുന്നു
       const foundAdmin = (DB.members || []).find(m =>
         String(m.Mobile || "").replace(/^'/, "").trim() === mob &&
         String(m.Role || "").trim().toLowerCase() === "admin"
@@ -557,7 +556,6 @@
         return;
       }
 
-      // 2. Default Settings Admin Login (ബാക്കപ്പ് ആയി)
       const validMob = DB.settings.AdminMobile || "9876543210";
       const validPass = DB.settings.AdminPassword || "admin123";
       if (mob === validMob && pass === validPass) {
@@ -642,7 +640,7 @@
       if (id === "settings") return renderSettingsPage(box);
     }
 
-    // HELPER: Summary Control Boxes with Display/UnDisplay Buttons (Admin)
+    // HELPER: Summary Control Boxes
     function renderAdminSummaryControl(accKey, renderFnName, stats) {
       const vis = getSummaryVisibility(accKey);
       const items = [
@@ -670,7 +668,7 @@
       `;
     }
 
-    // 10. COMMITTEE PAGE (Google Sheet - 'Committee' Tab)
+    // 10. COMMITTEE PAGE
     function renderCommitteePage(box) {
       const list = DB.committee || [];
       box.innerHTML = `
@@ -855,12 +853,11 @@
       }
     }
 
-    // MEMBER VARISANKHYA
+    // MEMBER VARISANKHYA (WITH SELECTABLE ARREARS & PENDING YEARS FOR PAY ONLINE)
     function renderMemberVarisankhya(box) {
       const vis = getMemberPageVisibility();
       const ownHouse = String(SESSION.houseNo || "").trim().toLowerCase();
       const row = DB.varisankhya.rows.find(r => String(r.HouseNo).trim().toLowerCase() === ownHouse);
-      
       const allCols = (DB.varisankhya.years || []).filter(y => y && String(y).trim() !== "");
 
       let yearlyRate = 0;
@@ -870,20 +867,17 @@
       allCols.forEach(col => {
         const label = String(col).trim();
         const low = label.toLowerCase();
-
         if (label.includes("വാർഷിക") || low.includes("annual") || low.includes("yearly")) {
           if (row) {
             const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
             if (!isNaN(val)) yearlyRate = val;
           }
-        }
-        else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2020")) {
+        } else if (label.includes("കുടിശ്ശിക") || low.includes("arrear") || low.includes("2020")) {
           if (row) {
             const val = parseFloat(String(row.status[col] || "0").replace(/[^0-9.]/g, ""));
             if (!isNaN(val)) arrearsAmt += val;
           }
-        }
-        else {
+        } else {
           validYears.push(col);
         }
       });
@@ -943,20 +937,168 @@
                   </div>
                 </div>
 
+                ${grandTotal > 0 ? `<p class="text-xs font-semibold text-slate-600 mb-2">അടയ്ക്കേണ്ട കുടിശ്ശികയും വർഷങ്ങളും താഴെ ടിക് (✓) ചെയ്യുക:</p>` : ''}
+
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  ${arrearsAmt > 0 ? `
+                    <label class="p-3 rounded-lg border text-center bg-amber-100 text-amber-900 border-amber-300 cursor-pointer flex flex-col items-center gap-1">
+                      <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="കുടിശ്ശിക (2021 വരെ)" data-amount="${arrearsAmt}" checked onchange="updateMemberSelectedTotal()">
+                      <div class="text-xs font-semibold">കുടിശ്ശിക (2021 വരെ)</div>
+                      <div class="font-bold text-base">₹${arrearsAmt.toFixed(2)}</div>
+                    </label>
+                  ` : ''}
                   ${validYears.map(y => {
                     const isPaid = String(row.status[y]).trim().toLowerCase() === "paid";
+                    if (isPaid) {
+                      return `
+                        <div class="p-3 rounded-lg border text-center bg-green-100 text-green-800 border-green-300">
+                          <div class="text-xs font-semibold">${y}</div>
+                          <div class="font-bold text-base">Paid</div>
+                        </div>`;
+                    }
                     return `
-                      <div class="p-3 rounded-lg border text-center ${isPaid ? 'bg-green-100 text-green-800 border-green-300' : 'bg-red-50 text-red-800 border-red-300'}">
+                      <label class="p-3 rounded-lg border text-center bg-red-50 text-red-800 border-red-300 cursor-pointer flex flex-col items-center gap-1 hover:bg-red-100">
+                        <input type="checkbox" class="mem-pay-cb w-4 h-4 accent-emerald-600" data-label="${y}" data-amount="${yearlyRate}" checked onchange="updateMemberSelectedTotal()">
                         <div class="text-xs font-semibold">${y}</div>
-                        <div class="font-bold text-base">${isPaid ? 'Paid' : 'Unpaid'}</div>
-                      </div>`;
+                        <div class="font-bold text-base">Unpaid (₹${yearlyRate})</div>
+                      </label>`;
                   }).join("")}
                 </div>
               </div>`
           }
         </div>
-        ${(vis.qr_varisankhya && grandTotal > 0) ? renderQRBlock('varisankhya', `വരിസംഖ്യ ₹${grandTotal.toFixed(2)} അയക്കാൻ QR Code സ്കാൻ ചെയ്യുക`) : ''}`;
+
+        ${(vis.qr_varisankhya && grandTotal > 0 && row) ? `
+          <div class="border-t pt-5 mt-6 text-center bg-white rounded-xl p-4 border shadow-sm">
+            <h4 class="font-bold text-emerald-700 mb-1">തിരഞ്ഞെടുത്ത തുക അടയ്ക്കുക (Pay Online)</h4>
+            <div class="text-3xl font-bold text-emerald-800 mb-3" id="memSelectedTotalText">₹${grandTotal.toFixed(2)}</div>
+            <div class="flex flex-wrap justify-center gap-2 mb-3">
+              <button type="button" onclick="startMemberVarisankhyaPayment('${row.HouseNo}', '${String(row.Name).replace(/'/g, "\\'")}')" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow inline-flex items-center gap-2">
+                <span>Pay Online (GPay / PhonePe / Paytm)</span>
+              </button>
+              <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
+                Copy UPI ID
+              </button>
+            </div>
+            <div class="text-xs text-slate-500 mb-3">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
+            <div id="memPostPayAction" class="hidden mt-3 p-3 bg-emerald-50 border border-emerald-300 rounded-xl">
+              <p class="text-sm font-semibold text-emerald-800 mb-2">പേയ്മെന്റ് പൂർത്തിയാക്കിയോ?</p>
+              <button type="button" onclick="openMemberPayPoster()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-5 py-2 rounded-lg text-sm font-bold shadow">
+                പോസ്റ്റർ Download ചെയ്യുക / സെക്രട്ടറിയ്ക്ക് അയക്കുക
+              </button>
+            </div>
+          </div>
+        ` : ''}`;
+    }
+
+    function updateMemberSelectedTotal() {
+      const cbs = Array.from(document.querySelectorAll(".mem-pay-cb:checked"));
+      const total = cbs.reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0);
+      const el = document.getElementById("memSelectedTotalText");
+      if (el) el.innerText = `₹${total.toFixed(2)}`;
+    }
+
+    function startMemberVarisankhyaPayment(houseNo, houseName) {
+      const cbs = Array.from(document.querySelectorAll(".mem-pay-cb:checked"));
+      if (!cbs.length) {
+        alert("ദയവായി അടയ്ക്കേണ്ട കുടിശ്ശികയോ വർഷമോ ടിക് (✓) ചെയ്യുക.");
+        return;
+      }
+      const total = cbs.reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0);
+      const labels = cbs.map(cb => cb.dataset.label);
+
+      PENDING_MEM_PAYMENT = {
+        houseNo,
+        houseName,
+        memberName: SESSION.name || houseName,
+        mobile: SESSION.mobile || "",
+        years: labels.join(", "),
+        amount: total,
+        date: new Date().toISOString().slice(0, 10)
+      };
+
+      const cfg = UPI_CONFIG.varisankhya;
+      const note = `Varisankhya ${houseNo} (${labels.join(",")})`;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+
+      const postBox = document.getElementById("memPostPayAction");
+      if (postBox) postBox.classList.remove("hidden");
+
+      window.location.href = upiLink;
+    }
+
+    // ആപ്പിലേക്ക് തിരിച്ചു വരുമ്പോൾ തനിയെ പോസ്റ്റർ കാണിക്കാൻ
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && PENDING_MEM_PAYMENT) {
+        openMemberPayPoster();
+      }
+    });
+
+    function openMemberPayPoster() {
+      if (!PENDING_MEM_PAYMENT) return;
+      const p = PENDING_MEM_PAYMENT;
+      const box = document.getElementById("memPosterCaptureBox");
+      box.innerHTML = "";
+      box.style.background = MEMBER_POSTER_CONFIG.backgroundImage
+        ? `url('${MEMBER_POSTER_CONFIG.backgroundImage}') center/cover no-repeat`
+        : MEMBER_POSTER_CONFIG.backgroundColor;
+
+      const f = MEMBER_POSTER_CONFIG.fields;
+      // ലേബലുകൾ ഇല്ലാതെ മൂല്യങ്ങൾ (values) മാത്രം ചേർക്കുന്നു:
+      box.appendChild(createPosterField(f.houseNo, String(p.houseNo)));
+      box.appendChild(createPosterField(f.name, String(p.houseName)));
+      box.appendChild(createPosterField(f.years, String(p.years)));
+      box.appendChild(createPosterField(f.amount, `₹${Number(p.amount).toFixed(2)}`));
+
+      document.getElementById("memPosterModal").classList.remove("hidden");
+    }
+
+    function closeMemberPosterModal() {
+      document.getElementById("memPosterModal").classList.add("hidden");
+    }
+
+    async function downloadMemberPosterPNG() {
+      const box = document.getElementById("memPosterCaptureBox");
+      try {
+        const canvas = await html2canvas(box, { useCORS: true, scale: 2, backgroundColor: null });
+        const a = document.createElement("a");
+        a.href = canvas.toDataURL("image/png");
+        a.download = `Varisankhya_${PENDING_MEM_PAYMENT?.houseNo || 'payment'}.png`;
+        a.click();
+      } catch (e) {
+        alert("Download Error: " + e.message);
+      }
+    }
+
+    async function sendMemberPayToSecretary() {
+      if (!PENDING_MEM_PAYMENT) return;
+      const box = document.getElementById("memPosterCaptureBox");
+      const wa = DB.settings.AdminWhatsApp || "919876543210";
+      const fileName = `Varisankhya_${PENDING_MEM_PAYMENT.houseNo || 'payment'}.png`;
+
+      try {
+        const canvas = await html2canvas(box, { useCORS: true, scale: 2, backgroundColor: null });
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        const file = new File([blob], fileName, { type: "image/png" });
+
+        // മൊബൈലിൽ WhatsApp-ലേക്ക് പോസ്റ്റർ ഇമേജ് മാത്രം (ടെക്സ്റ്റ് ഇല്ലാതെ) ഷെയർ ചെയ്യാൻ:
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file]
+          });
+        } else {
+          // ഫയൽ നേരിട്ട് ഷെയർ ചെയ്യാൻ കഴിയാത്ത ബ്രൗസറുകളിൽ: പോസ്റ്റർ ഡൗൺലോഡ് ചെയ്ത് Admin-ന്റെ WhatsApp ചാറ്റ് തുറക്കുന്നു
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fileName;
+          a.click();
+          URL.revokeObjectURL(url);
+          window.open(`https://wa.me/${wa}`, "_blank");
+        }
+      } catch (e) {
+        alert("പോസ്റ്റർ അയക്കാൻ കഴിഞ്ഞില്ല: " + e.message);
+      }
     }
 
     // Admin Varisankhya
@@ -1596,7 +1738,7 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 6. RELIEF CELL (MEMBER VIEW — തർളിയ Account വിവരങ്ങൾ മാത്രം)
+    // 6. RELIEF CELL
     function renderReliefCellPage(box) {
       const vis = getMemberPageVisibility();
       const thVis = getSummaryVisibility("tharliya");
@@ -1662,7 +1804,7 @@
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE (Google Sheet Backed)
+    // 7 & 8. COLLECTION 1 & COLLECTION 2 PAGE
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
@@ -1953,7 +2095,7 @@
       document.getElementById("posterModal").classList.remove("hidden");
     }
 
-    // 9. BLOOD DETAILS (Google Sheet Backed - Duplicate Mobile Check + Login ID)
+    // 9. BLOOD DETAILS
     function renderBloodPage(box) {
       const isAdmin = SESSION.role === "Admin";
       const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").trim().toLowerCase() !== "undisplay"))
@@ -2164,7 +2306,7 @@
       openPdfPreview(html, title);
     }
 
-    // POSTER GENERATOR CONFIG
+    // ADMIN RECEIPT POSTER CONFIG
     const POSTER_CONFIG = {
       width: 500, height: 620,
       backgroundImage: "https://raw.githubusercontent.com/ayanikkodemahallu/smart/main/recipt3.jpeg",
@@ -2181,7 +2323,22 @@
       }
     };
 
+    // MEMBER VARISANKHYA PAYMENT POSTER CONFIG
+    // നിങ്ങളുടെ പുതിയ template ലിങ്ക് backgroundImage-ൽ നൽകുക.
+    // top (%), left (%), fontSize (px), color എന്നിവ ഇവിടെ മാറ്റാം:
+    const MEMBER_POSTER_CONFIG = {
+      backgroundImage: "https://raw.githubusercontent.com/ayanikkodemahallu/smart/main/recipt3.jpeg",
+      backgroundColor: "linear-gradient(135deg, #065f46 0%, #047857 100%)",
+      fields: {
+        houseNo: { top: 32, left: 50, fontSize: 16, color: "#000000", bold: true },
+        name:    { top: 44, left: 50, fontSize: 20, color: "#1800ad", bold: true },
+        years:   { top: 56, left: 50, fontSize: 14, color: "#066583", bold: true },
+        amount:  { top: 70, left: 50, fontSize: 30, color: "#da0578", bold: true }
+      }
+    };
+
     let CURRENT_POSTER_ENTRY = null;
+    let PENDING_MEM_PAYMENT = null;
 
     function createPosterField(cfg, text) {
       const el = document.createElement("div");
@@ -2260,7 +2417,7 @@
     })();
   </script>
 
-  <!-- POSTER PREVIEW MODAL -->
+  <!-- ADMIN POSTER PREVIEW MODAL -->
   <div id="posterModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-2xl shadow-2xl p-4 max-w-md w-full flex flex-col items-center">
       <div class="flex justify-between items-center w-full mb-3">
@@ -2273,6 +2430,27 @@
       <div class="flex gap-2 w-full">
         <button onclick="sharePosterWhatsApp()" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold flex items-center justify-center gap-2">WhatsApp Share</button>
         <button onclick="downloadPosterPNG()" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2.5 rounded-lg font-semibold">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEMBER PAYMENT POSTER MODAL -->
+  <div id="memPosterModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl p-4 max-w-md w-full flex flex-col items-center">
+      <div class="flex justify-between items-center w-full mb-3">
+        <h4 class="font-bold text-emerald-800">പേയ്മെന്റ് പോസ്റ്റർ</h4>
+        <button onclick="closeMemberPosterModal()" class="text-slate-500 hover:text-red-600 font-bold text-xl px-2">&times;</button>
+      </div>
+      <div class="overflow-hidden rounded-xl shadow-lg border mb-4 w-full flex justify-center bg-slate-100">
+        <div id="memPosterCaptureBox" style="position:relative; width:360px; height:446px; background-size:cover; background-position:center; border-radius:8px; overflow:hidden; font-family:'Noto Sans Malayalam', sans-serif;"></div>
+      </div>
+      <div class="flex flex-col gap-2 w-full">
+        <button onclick="downloadMemberPosterPNG()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-lg font-semibold">
+          പോസ്റ്റർ Download ചെയ്യുക
+        </button>
+        <button onclick="sendMemberPayToSecretary()" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-bold">
+          സെക്രട്ടറിയ്ക്ക് അയച്ചു കൊടുക്കുക (WhatsApp)
+        </button>
       </div>
     </div>
   </div>
