@@ -234,6 +234,20 @@
       });
     }
 
+    function copySelectedAmount() {
+      const cbs = Array.from(document.querySelectorAll(".mem-pay-cb:checked"));
+      if (!cbs.length) {
+        alert("ദയവായി അടയ്ക്കേണ്ട കുടിശ്ശികയോ വർഷമോ ടിക് (✓) ചെയ്യുക.");
+        return;
+      }
+      const total = Math.round(cbs.reduce((s, cb) => s + parseFloat(cb.dataset.amount || "0"), 0));
+      navigator.clipboard.writeText(String(total)).then(() => {
+        alert(`തുക കോപ്പി ചെയ്തു: ₹${total}`);
+      }).catch(() => {
+        prompt("ഈ തുക കോപ്പി ചെയ്യുക:", String(total));
+      });
+    }
+
     function renderQRBlock(type, title) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
       const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
@@ -971,6 +985,9 @@
               </button>
               <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
                 Copy UPI ID
+              </button>
+              <button type="button" onclick="copySelectedAmount()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
+                Copy Amount
               </button>
             </div>
             <div class="text-xs text-slate-500 mb-3">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
