@@ -979,15 +979,17 @@
           <div class="border-t pt-5 mt-6 text-center bg-white rounded-xl p-4 border shadow-sm">
             <h4 class="font-bold text-emerald-700 mb-1">തിരഞ്ഞെടുത്ത തുക അടയ്ക്കുക (Pay Online)</h4>
             <div class="text-3xl font-bold text-emerald-800 mb-3" id="memSelectedTotalText">₹${Math.round(grandTotal)}</div>
-            <div class="flex flex-wrap justify-center gap-2 mb-3">
+            <div class="flex flex-col items-center gap-2 mb-3">
+              <div class="flex flex-wrap justify-center gap-2">
+                <button type="button" onclick="copySelectedAmount()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
+                  Copy Amount
+                </button>
+                <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
+                  Copy UPI ID
+                </button>
+              </div>
               <button type="button" onclick="startMemberVarisankhyaPayment('${row.HouseNo}', '${String(row.Name).replace(/'/g, "\\'")}')" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow inline-flex items-center gap-2">
                 <span>Pay Online (GPay / PhonePe / Paytm)</span>
-              </button>
-              <button type="button" onclick="copyUPI('varisankhya')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
-                Copy UPI ID
-              </button>
-              <button type="button" onclick="copySelectedAmount()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold">
-                Copy Amount
               </button>
             </div>
             <div class="text-xs text-slate-500 mb-3">UPI ID: <span class="font-mono font-semibold">${UPI_CONFIG.varisankhya.id}</span></div>
@@ -1064,7 +1066,7 @@
       };
 
       const cfg = UPI_CONFIG.varisankhya;
-      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${total}&cu=INR`;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
 
       const postBox = document.getElementById("memPostPayAction");
       if (postBox) postBox.classList.remove("hidden");
