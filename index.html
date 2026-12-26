@@ -621,9 +621,9 @@
       }
 
       const houseNo = String(found.HouseNo || "").trim();
-      const memberName = String(found.Name || "").trim();
+      const memberName = String(found.Name || found["Member Name"] || "").trim();
       const houseRow = DB.varisankhya.rows.find(r => String(r.HouseNo).trim() === houseNo);
-      const houseName = houseRow ? houseRow.Name : "";
+      const houseName = found.HouseName || (houseRow ? houseRow.Name : "");
 
       const wa = DB.settings.AdminWhatsApp || "919876543210";
       const msg = encodeURIComponent(
@@ -652,6 +652,7 @@
         action: "registerMember",
         name: memberName,
         houseNo,
+        houseName,
         relation,
         mobile: mob,
         role: "Member"
@@ -683,7 +684,7 @@
 
       SESSION = {
         role: "Member",
-        name: found.Name,
+        name: found.Name || found["Member Name"] || "",
         mobile: mob,
         houseNo: found.HouseNo,
         loginID: found.ID || found["Login ID"] || mob
@@ -709,7 +710,7 @@
         }
         SESSION = {
           role: "Admin",
-          name: foundAdmin.Name || "Admin",
+          name: foundAdmin.Name || foundAdmin["Member Name"] || "Admin",
           mobile: mob,
           loginID: foundAdmin.ID || foundAdmin["Login ID"] || mob
         };
@@ -829,43 +830,126 @@
       `;
     }
 
+// 9. BLOOD DETAILS
     function renderBloodPage(box) {
-      const list = DB.blood || [];
+      const isAdmin = SESSION.role === "Admin";
+      const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").trim().toLowerCase() !== "undisplay"))
+        .sort((a, b) => String(a.BloodGroup).localeCompare(String(b.BloodGroup)));
+
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-2 text-red-700">Blood Details</h3>
-        <input type="text" id="bloodSearch" oninput="filterBloodTable()" placeholder="Blood Group / പേര് / വീട് തിരയുക..." class="border p-2 rounded-lg w-full mb-3">
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm border">
-            <thead class="bg-red-50 text-red-900">
-              <tr><th class="border p-2 text-left">Group</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വീട്</th><th class="border p-2 text-left">ഫോൺ</th></tr>
-            </thead>
-            <tbody id="bloodTbody"></tbody>
-          </table>
-        </div>
-      `;
-      window._bloodList = list;
-      filterBloodTable();
+        <h3 class="text-lg font-bold mb-4">Blood Details</h3>
+        <form onsubmit="saveBlood(event)" class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-5 bg-red-50 p-4 rounded-xl border">
+          <input type="hidden" id="bEditId">
+          <select id="bGroup" required class="border p-2 rounded">
+            <option value="">Blood Group *</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+          </select>
+          <input type="text" id="bName" placeholder="Name *" required class="border p-2 rounded">
+          <input type="text" id="bHouse" placeholder="House *" required class="border p-2 rounded">
+          <input type="text" id="bFather" placeholder="Name of Father *" required class="border p-2 rounded">
+          <input type="tel" id="bMob" placeholder="Mobile Number *" required class="border p-2 rounded">
+          <select id="bReady" required class="border p-2 rounded"><option value="Yes">Blood നൽകാൻ തയ്യാർ (Yes)</option><option value="No">No</option></select>
+          <div class="md:col-span-3 flex gap-2">
+            <button type="submit" id="bSubmitBtn" class="flex-1 bg-red-600 text-white py-2 rounded font-semibold">Register Blood Donor</button>
+            <button type="button" id="bCancelBtn" onclick="renderBloodPage(document.getElementById('pageContent'))" class="hidden bg-slate-400 text-white px-4 rounded">Cancel</button>
+          </div>
+        </form>
+        <div class="overflow-x-auto"><table class="w-full text-sm border">
+          <thead class="bg-slate-100">
+            <tr>
+              <th class="border p-2">Group</th><th class="border p-2">Name</th><th class="border p-2">House</th><th class="border p-2">Father</th><th class="border p-2">Mobile & Call</th>
+              ${isAdmin ? '<th class="border p-2">Login ID</th><th class="border p-2">Approve</th><th class="border p-2">Display</th><th class="border p-2">Action</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${list.map(b => {
+            const mob = String(b.Mobile || "").replace(/^'/,'');
+            const isDisp = String(b.Display || "Display").trim().toLowerCase() !== "undisplay";
+            return `<tr>
+              <td class="border p-2 font-bold text-red-600">${b.BloodGroup}</td>
+              <td class="border p-2">${b.Name}</td>
+              <td class="border p-2">${b.House}</td>
+              <td class="border p-2">${b.FatherName}</td>
+              <td class="border p-2 whitespace-nowrap"><span class="font-semibold mr-2">${mob}</span><a href="tel:${mob}" class="bg-green-600 text-white px-2.5 py-1 rounded text-xs font-semibold">Call</a></td>
+              ${isAdmin ? `
+                <td class="border p-2 text-xs text-slate-600">${b.LoginID || '-'}</td>
+                <td class="border p-2 text-center"><button onclick="approveBlood('${b.ID}','${b.AdminApproved==='Yes'?'No':'Yes'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${b.AdminApproved==='Yes'?'bg-green-600':'bg-amber-500'}">${b.AdminApproved==='Yes'?'Approved':'Approve'}</button></td>
+                <td class="border p-2 text-center"><button onclick="toggleBloodDisplay('${b.ID}','${isDisp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-semibold text-white ${isDisp?'bg-blue-600':'bg-slate-500'}">${isDisp?'Display':'UnDisplay'}</button></td>
+                <td class="border p-2 whitespace-nowrap"><button onclick="editBlood('${b.ID}')" class="text-blue-600 font-semibold mr-2">Edit</button><button onclick="deleteBlood('${b.ID}')" class="text-red-600 font-semibold">Delete</button></td>
+              ` : ''}
+            </tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
     }
 
-    function filterBloodTable() {
-      const q = (document.getElementById("bloodSearch")?.value || "").toLowerCase();
-      const rows = (window._bloodList || []).filter(r =>
-        JSON.stringify(r).toLowerCase().includes(q)
-      );
-      document.getElementById("bloodTbody").innerHTML = rows.length ? rows.map(r => {
-        const grp = r.Group || r.BloodGroup || r["ബ്ലഡ് ഗ്രൂപ്പ്"] || "";
-        const name = r.Name || r["പേര്"] || "";
-        const house = r.HouseNo || r["വീട്"] || "";
-        const phone = String(r.Phone || r.Mobile || r["ഫോൺ"] || "").replace(/^'/, "").trim();
-        return `<tr>
-          <td class="border p-2 font-bold text-red-700">${grp}</td>
-          <td class="border p-2">${name}</td>
-          <td class="border p-2">${house}</td>
-          <td class="border p-2 whitespace-nowrap">${phone ? `<a href="tel:${phone}" class="text-green-700 font-semibold">${phone}</a>` : '-'}</td>
-        </tr>`;
-      }).join("") : `<tr><td colspan="4" class="text-center p-4 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`;
+    function editBlood(id) {
+      const b = DB.blood.find(x => String(x.ID) === String(id));
+      if (!b) return;
+      document.getElementById("bEditId").value = b.ID;
+      document.getElementById("bGroup").value = b.BloodGroup;
+      document.getElementById("bName").value = b.Name;
+      document.getElementById("bHouse").value = b.House;
+      document.getElementById("bFather").value = b.FatherName;
+      document.getElementById("bMob").value = String(b.Mobile || "").replace(/^'/,'');
+      document.getElementById("bReady").value = b.Ready || "Yes";
+      document.getElementById("bSubmitBtn").innerText = "Update Blood Donor";
+      document.getElementById("bCancelBtn").classList.remove("hidden");
     }
 
+    async function saveBlood(e) {
+      e.preventDefault();
+      const editId = document.getElementById("bEditId").value;
+      const mob = document.getElementById("bMob").value.replace(/^'/, "").trim();
+
+      if (!editId) {
+        const exists = DB.blood.some(b => String(b.Mobile || "").replace(/^'/, "").trim() === mob);
+        if (exists) {
+          alert("ഈ മൊബൈൽ നമ്പർ Blood Details ലിസ്റ്റിൽ ഇതിനകം രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്!");
+          return;
+        }
+      }
+
+      const d = {
+        action: editId ? "updateBlood" : "registerBlood",
+        id: editId,
+        bloodGroup: document.getElementById("bGroup").value,
+        name: document.getElementById("bName").value,
+        house: document.getElementById("bHouse").value,
+        fatherName: document.getElementById("bFather").value,
+        mobile: mob,
+        ready: document.getElementById("bReady").value,
+        loginID: SESSION ? (SESSION.loginID || SESSION.mobile) : ""
+      };
+      const res = await apiCall(d);
+      if (res.success) {
+        if (!editId) {
+          const wa = DB.settings.AdminWhatsApp || "919876543210";
+          const msg = encodeURIComponent(
+            `പുതിയ Blood Donor രജിസ്ട്രേഷൻ:\nGroup: ${d.bloodGroup}\nName: ${d.name}\nHouse: ${d.house}\nFather: ${d.fatherName}\nMobile: ${d.mobile}`
+          );
+          window.open(`https://wa.me/${wa}?text=${msg}`, "_blank");
+        }
+        await loadAllData();
+        renderBloodPage(document.getElementById("pageContent"));
+      } else {
+        alert(res.message || "സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല!");
+      }
+    }
+
+    async function approveBlood(id, approved) {
+      const res = await apiCall({ action: "approveBlood", id, approved });
+      if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
+    }
+
+    async function toggleBloodDisplay(id, display) {
+      const res = await apiCall({ action: "updateBloodDisplay", id, display });
+      if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
+    }
+
+    async function deleteBlood(id) {
+      if (!confirm("ഈ Blood Donor വിവരം delete ചെയ്യണോ?")) return;
+      const res = await apiCall({ action: "deleteRow", sheetName: "Blood", id });
+      if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
+    }
+ 
     function renderCommitteePage(box) {
       const list = DB.committee || [];
       box.innerHTML = `
@@ -1381,6 +1465,16 @@
       return Object.entries(map).map(([Head, Total]) => ({ Head, Total }));
     }
 
+    function getHeadWiseGrouped(rows) {
+      const groups = {};
+      rows.forEach(r => {
+        const h = formatHeadDisplay(r);
+        if (!groups[h]) groups[h] = [];
+        groups[h].push(r);
+      });
+      return groups;
+    }
+
     function exportDayWiseExcel(fileName, type) {
       const rows = getFilteredSorted(type);
       const data = rows.map(r => ({
@@ -1399,29 +1493,82 @@
 
     function exportHeadWiseExcel(fileName, type) {
       const rows = getFilteredSorted(type);
-      const summary = getHeadWiseSummary(rows);
-      const ws = XLSX.utils.json_to_sheet(summary);
+      const refKey = type === "Income" ? "ReceiptNo" : "VoucherNo";
+      const refLabel = type === "Income" ? "Rec No" : "Vou No";
+      const groups = getHeadWiseGrouped(rows);
+      const sheetRows = [["Date", refLabel, "Name", "Description", "Head", "Amount"]];
+      let grandTotal = 0;
+
+      Object.keys(groups).sort().forEach(head => {
+        let subTotal = 0;
+        groups[head].forEach(r => {
+          const amt = Number(r.Amount || 0);
+          subTotal += amt;
+          sheetRows.push([
+            formatDate(r.Date),
+            r[refKey] || "",
+            r.Name || "",
+            r.Description || "",
+            head,
+            amt
+          ]);
+        });
+        grandTotal += subTotal;
+        sheetRows.push(["", "", "", "", `${head} Total`, subTotal]);
+        sheetRows.push([]);
+      });
+      sheetRows.push(["", "", "", "", "Grand Total", grandTotal]);
+
+      const ws = XLSX.utils.aoa_to_sheet(sheetRows);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, `${type}_Summary`);
+      XLSX.utils.book_append_sheet(wb, ws, `${type}_HeadWise`);
       XLSX.writeFile(wb, `${fileName}.xlsx`);
     }
 
     function openPrintWindow(title, htmlTable) {
       const w = window.open("", "_blank");
-      w.document.write(`<html><head><title>${title}</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px;font-size:12px}</style></head><body><h3>${title}</h3>${htmlTable}<script>window.print();<\/script></body></html>`);
+      w.document.write(`<html><head><title>${title}</title><style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #ccc;padding:6px;font-size:12px}th{background:#f1f5f9}.sub{background:#e2e8f0;font-weight:bold}.grand{background:#047857;color:#fff;font-weight:bold;font-size:14px}.head-title{margin:14px 0 6px;font-size:14px;color:#047857}</style></head><body><h3>${title}</h3>${htmlTable}<script>window.print();<\/script></body></html>`);
       w.document.close();
     }
 
     function viewDayWisePDF(title, type) {
       const rows = getFilteredSorted(type);
-      const html = `<table><thead><tr><th>Date</th><th>Ref</th><th>Name</th><th>Description</th><th>Head</th><th>Amount</th></tr></thead><tbody>${rows.map(r => `<tr><td>${formatDate(r.Date)}</td><td>${type==='Income'?(r.ReceiptNo||''):(r.VoucherNo||'')}</td><td>${r.Name||''}</td><td>${r.Description||''}</td><td>${formatHeadDisplay(r)}</td><td>${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
+      const refLabel = type === "Income" ? "Rec No" : "Vou No";
+      const html = `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>Description</th><th>Head</th><th>Amount</th></tr></thead><tbody>${rows.map(r => `<tr><td>${formatDate(r.Date)}</td><td>${type==='Income'?(r.ReceiptNo||''):(r.VoucherNo||'')}</td><td>${r.Name||''}</td><td>${r.Description||''}</td><td>${formatHeadDisplay(r)}</td><td style="text-align:right">${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
       openPrintWindow(title, html);
     }
 
     function viewHeadWisePDF(title, type) {
       const rows = getFilteredSorted(type);
-      const summary = getHeadWiseSummary(rows);
-      const html = `<table><thead><tr><th>Head</th><th>Total Amount</th></tr></thead><tbody>${summary.map(s => `<tr><td>${s.Head}</td><td>${Number(s.Total||0).toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
+      const refKey = type === "Income" ? "ReceiptNo" : "VoucherNo";
+      const refLabel = type === "Income" ? "Rec No" : "Vou No";
+      const groups = getHeadWiseGrouped(rows);
+      let grandTotal = 0;
+      let html = "";
+
+      Object.keys(groups).sort().forEach(head => {
+        const items = groups[head];
+        let subTotal = 0;
+        html += `<h4 class="head-title">${head}</h4>`;
+        html += `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>Description</th><th>Head</th><th style="text-align:right">Amount</th></tr></thead><tbody>`;
+        items.forEach(r => {
+          const amt = Number(r.Amount || 0);
+          subTotal += amt;
+          html += `<tr>
+            <td>${formatDate(r.Date)}</td>
+            <td>${r[refKey] || ""}</td>
+            <td>${r.Name || ""}</td>
+            <td>${r.Description || ""}</td>
+            <td>${head}</td>
+            <td style="text-align:right">₹${amt.toFixed(2)}</td>
+          </tr>`;
+        });
+        grandTotal += subTotal;
+        html += `<tr class="sub"><td colspan="5" style="text-align:right">${head} Total</td><td style="text-align:right">₹${subTotal.toFixed(2)}</td></tr>`;
+        html += `</tbody></table>`;
+      });
+
+      html += `<table><tbody><tr class="grand"><td colspan="5" style="text-align:right">Grand Total</td><td style="text-align:right">₹${grandTotal.toFixed(2)}</td></tr></tbody></table>`;
       openPrintWindow(title, html);
     }
 
@@ -2334,7 +2481,7 @@
 
     async function installPWA() {
       if (!deferredPrompt) {
-        alert("App Already Install ചെയ്തിട്ടുണ്ട്");
+        alert("ബ്രൗസർ മെനുവിലെ 'Add to Home Screen' / 'Install App' ഓപ്ഷൻ ഉപയോഗിക്കുക.");
         return;
       }
       deferredPrompt.prompt();
