@@ -1047,8 +1047,7 @@
       };
 
       const cfg = UPI_CONFIG.varisankhya;
-      const note = `Varisankhya ${houseNo} (${labels.join(",")})`;
-      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${total}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&cu=INR`;
 
       const postBox = document.getElementById("memPostPayAction");
       if (postBox) postBox.classList.remove("hidden");
@@ -2408,9 +2407,9 @@
       openPdfPreview(html, title);
     }
 
-    // ADMIN RECEIPT POSTER CONFIG
+    // ADMIN RECEIPT POSTER CONFIG (4:5 RATIO: 500x625)
     const POSTER_CONFIG = {
-      width: 500, height: 620,
+      width: 500, height: 625,
       backgroundImage: "https://raw.githubusercontent.com/ayanikkodemahallu/smart/main/recipt3.jpeg",
       backgroundColor: "linear-gradient(135deg, #378ba5 0%, #378ba5 50%, #378ba5 100%)",
       fields: {
@@ -2425,7 +2424,7 @@
       }
     };
 
-    // MEMBER VARISANKHYA PAYMENT POSTER CONFIG
+    // MEMBER VARISANKHYA PAYMENT POSTER CONFIG (4:5 RATIO)
     const MEMBER_POSTER_CONFIG = {
       backgroundImage: "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgDHmtW3HJreqnqSwwJelE2XUNCyu6-Im6XYJHfzJZQJ9UONYzMSK_MgTbC4xYrH5GGDbC0uzsI76fumgoJHgwCzf0trudvhGytTBQNCs1hC1Yg6V-knum21ZK7jmyd8yWSTcURKtrzeLIsePz-4xW85VaEH58Zqsl225iRF5z7i31W1-qT8y2QKyjyh5k/s1350/recipt4.jpeg",
       backgroundColor: "linear-gradient(135deg, #065f46 0%, #047857 100%)",
@@ -2517,7 +2516,7 @@
     })();
   </script>
 
-  <!-- ADMIN POSTER PREVIEW MODAL -->
+  <!-- ADMIN POSTER PREVIEW MODAL (4:5 RATIO: 360x450) -->
   <div id="posterModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-2xl shadow-2xl p-4 max-w-md w-full flex flex-col items-center">
       <div class="flex justify-between items-center w-full mb-3">
@@ -2525,7 +2524,7 @@
         <button onclick="closePosterModal()" class="text-slate-500 hover:text-red-600 font-bold text-xl px-2">&times;</button>
       </div>
       <div class="overflow-hidden rounded-xl shadow-lg border mb-4 w-full flex justify-center bg-slate-100">
-        <div id="posterCaptureBox" style="position:relative; width:360px; height:446px; background-size:cover; background-position:center; border-radius:8px; overflow:hidden; font-family:'Noto Sans Malayalam', sans-serif;"></div>
+        <div id="posterCaptureBox" style="position:relative; width:360px; height:450px; background-size:cover; background-position:center; border-radius:8px; overflow:hidden; font-family:'Noto Sans Malayalam', sans-serif;"></div>
       </div>
       <div class="flex gap-2 w-full">
         <button onclick="sharePosterWhatsApp()" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold flex items-center justify-center gap-2">WhatsApp Share</button>
@@ -2534,7 +2533,7 @@
     </div>
   </div>
 
-  <!-- MEMBER PAYMENT POSTER MODAL -->
+  <!-- MEMBER PAYMENT POSTER MODAL (4:5 RATIO: 360x450) -->
   <div id="memPosterModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
     <div class="bg-white rounded-2xl shadow-2xl p-4 max-w-md w-full flex flex-col items-center">
       <div class="flex justify-between items-center w-full mb-3">
@@ -2542,7 +2541,7 @@
         <button onclick="closeMemberPosterModal()" class="text-slate-500 hover:text-red-600 font-bold text-xl px-2">&times;</button>
       </div>
       <div class="overflow-hidden rounded-xl shadow-lg border mb-4 w-full flex justify-center bg-slate-100">
-        <div id="memPosterCaptureBox" style="position:relative; width:360px; height:446px; background-size:cover; background-position:center; border-radius:8px; overflow:hidden; font-family:'Noto Sans Malayalam', sans-serif;"></div>
+        <div id="memPosterCaptureBox" style="position:relative; width:360px; height:450px; background-size:cover; background-position:center; border-radius:8px; overflow:hidden; font-family:'Noto Sans Malayalam', sans-serif;"></div>
       </div>
       <div class="flex flex-col gap-2 w-full">
         <button onclick="downloadMemberPosterPNG()" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-lg font-semibold">
