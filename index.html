@@ -1046,7 +1046,8 @@
 
       const cfg = UPI_CONFIG.varisankhya;
       const note = `Varisankhya ${houseNo} (${labels.join(",")})`;
-      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const upiAmount = Math.round(total);
+      const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.id)}&pn=${encodeURIComponent(cfg.name)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(note)}`;
 
       const postBox = document.getElementById("memPostPayAction");
       if (postBox) postBox.classList.remove("hidden");
@@ -1058,7 +1059,7 @@
       if (!PENDING_MEM_PAYMENT) return;
       const utr = (document.getElementById("memUtrNo")?.value || "").trim();
       if (!utr) {
-        alert("ദയവായി GPay/PhonePe-ൽ കാണുന്ന UTR No / Transaction ID നൽകുക.");
+        alert("ദയവായി GPay/PhonePe-ൽ കാണുന്ന UTR No / Transaction ID / Amount നൽകുക.");
         return;
       }
 
@@ -2546,7 +2547,7 @@
           പോസ്റ്റർ Download ചെയ്യുക
         </button>
         <button onclick="sendMemberPayToSecretary()" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-bold">
-          സെക്രട്ടറിയ്ക്ക് അയച്ചു കൊടുക്കുക (WhatsApp)
+          Share Via WhatsApp
         </button>
       </div>
     </div>
