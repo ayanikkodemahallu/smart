@@ -153,7 +153,7 @@
       ratio: "4:5",
       width: 360,
       height: 450,
-      backgroundImage: "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjKKB1TP4snGtNOZuZ4bGTGr2kJmMbSw2Vovu1HJsWv_U9ez4SPUln6vEqpHiAq6t6xoEYXwZ-MPLI4pZ9ifQZT4OdGwxvk4Wjgp0XvKLcKrDMG-V2DWCc88i-2mvUiNaMoxboQIMssVPZ1lhtux8txIlCZ0Vm4RCdZ3lvJj8R9qmw09TpohWoK6CvnSMM/s1350/recipt.jpeg", // Template image URL (e.g. "https://.../template-4x5.png")
+      backgroundImage: "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjKKB1TP4snGtNOZuZ4bGTGr2kJmMbSw2Vovu1HJsWv_U9ez4SPUln6vEqpHiAq6t6xoEYXwZ-MPLI4pZ9ifQZT4OdGwxvk4Wjgp0XvKLcKrDMG-V2DWCc88i-2mvUiNaMoxboQIMssVPZ1lhtux8txIlCZ0Vm4RCdZ3lvJj8R9qmw09TpohWoK6CvnSMM/s1350/recipt.jpeg",
       backgroundColor: "linear-gradient(135deg, #064e3b 0%, #047857 55%, #10b981 100%)",
       fields: {
         title:       { top: 80,  left: 50,  width: 280, size: 22, color: "#fef08a", align: "center", weight: "700" },
@@ -243,6 +243,43 @@
     let SELECTED_MONTH = new Date().toISOString().slice(0, 7);
     let CURRENT_POSTER_ENTRY = null;
 
+    // --- Helper Functions for Safe Date / Amount / Type Parsing ---
+    function isTharliyaExpense(r) {
+      if (!r) return false;
+      const t = String(r.Type || r.type || r.EntryType || "").trim().toLowerCase();
+      if (t === "expense" || t === "exp" || t.includes("ചെലവ്")) return true;
+      if (t === "income" || t === "inc" || t.includes("വരവ്")) return false;
+      // Fallback: check if Date column accidentally holds "Expense"
+      const d = String(r.Date || r.date || "").trim().toLowerCase();
+      if (d === "expense" || d === "exp") return true;
+      return Boolean(r.VoucherNo && !r.ReceiptNo);
+    }
+
+    function getEntryDate(r) {
+      if (!r) return "";
+      const candidates = [r.Date, r.date, r.EntryDate, r.entryDate, r["തീയതി"], r.CreatedAt];
+      for (const c of candidates) {
+        const s = String(c || "").trim();
+        if (!s) continue;
+        const low = s.toLowerCase();
+        // Skip accidentally mapped "Income" / "Expense" strings in Date column
+        if (low === "income" || low === "expense" || low === "inc" || low === "exp") continue;
+        return s;
+      }
+      return "";
+    }
+
+    function getEntryAmount(r) {
+      if (!r) return 0;
+      const candidates = [r.Amount, r.amount, r.AMOUNT, r["തുക"], r.Total, r.Value];
+      for (const c of candidates) {
+        if (c === undefined || c === null || c === "") continue;
+        const num = parseFloat(String(c).replace(/[^0-9.-]/g, ""));
+        if (!isNaN(num)) return num;
+      }
+      return 0;
+    }
+
     function createPosterField(cfg, text) {
       const el = document.createElement("div");
       el.style.position = "absolute";
@@ -278,11 +315,11 @@
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
-      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(r.Date)}`));
+      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(getEntryDate(r))}`));
       box.appendChild(createPosterField(f.name, r.Name));
       box.appendChild(createPosterField(f.description, r.Description || ""));
       box.appendChild(createPosterField(f.head, `ഹെഡ്: ${formatHeadDisplay(r)}`));
-      box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
+      box.appendChild(createPosterField(f.amount, `₹${getEntryAmount(r).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ.."));
       document.getElementById("posterModal").classList.remove("hidden");
     }
@@ -298,11 +335,11 @@
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, num === 1 ? "കളക്ഷൻ 1 രസീത്" : "കളക്ഷൻ 2 രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
-      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(r.Date)}`));
+      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(getEntryDate(r))}`));
       box.appendChild(createPosterField(f.name, r.Name));
       box.appendChild(createPosterField(f.description, r.Description || ""));
       box.appendChild(createPosterField(f.head, `സ്റ്റാറ്റസ്: ${r.Status || 'Unpaid'}`));
-      box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
+      box.appendChild(createPosterField(f.amount, `₹${getEntryAmount(r).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ.."));
       document.getElementById("posterModal").classList.remove("hidden");
     }
@@ -384,7 +421,6 @@
       return (DB.collectionExpenses || []).filter(r => String(r.CollectionKey) === String(key));
     }
 
-    // QR Fix: Client-side qrcode-generator + quickchart.io / qrserver.com fallback (no click-to-pay)
     function buildUpiPayload(type, amount = null) {
       const cfg = type === "varisankhya" ? UPI_CONFIG.varisankhya : UPI_CONFIG.tharliya;
       const amtParam = (amount && Number(amount) > 0) ? `&am=${Math.round(Number(amount))}` : "";
@@ -483,14 +519,14 @@
     function getFilteredSorted(type) {
       const src = type === "Income" ? DB.income : DB.expense;
       const refKey = type === "Income" ? "ReceiptNo" : "VoucherNo";
-      const filtered = src.filter(r => !SELECTED_MONTH || String(r.Date).startsWith(SELECTED_MONTH));
+      const filtered = src.filter(r => !SELECTED_MONTH || String(getEntryDate(r)).startsWith(SELECTED_MONTH));
 
       const orderIds = getOrderList(type);
       filtered.sort((a, b) => {
         const ia = orderIds.indexOf(String(a.ID));
         const ib = orderIds.indexOf(String(b.ID));
         if (ia !== -1 && ib !== -1) return ia - ib;
-        const dCmp = String(a.Date || "").localeCompare(String(b.Date || ""));
+        const dCmp = String(getEntryDate(a)).localeCompare(String(getEntryDate(b)));
         if (dCmp !== 0) return dCmp;
         return naturalCompare(a[refKey], b[refKey]);
       });
@@ -830,7 +866,7 @@
       `;
     }
 
-// 9. BLOOD DETAILS
+    // 9. BLOOD DETAILS
     function renderBloodPage(box) {
       const isAdmin = SESSION.role === "Admin";
       const list = (isAdmin ? DB.blood : DB.blood.filter(b => b.AdminApproved === "Yes" && String(b.Display || "Display").trim().toLowerCase() !== "undisplay"))
@@ -949,7 +985,7 @@
       const res = await apiCall({ action: "deleteRow", sheetName: "Blood", id });
       if (res.success) { await loadAllData(); renderBloodPage(document.getElementById("pageContent")); }
     }
- 
+
     function renderCommitteePage(box) {
       const list = DB.committee || [];
       box.innerHTML = `
@@ -1376,11 +1412,11 @@
               <tbody>
                 ${pendingList.map(p => `
                   <tr>
-                    <td class="border p-2 whitespace-nowrap">${formatDate(p.Date)}</td>
+                    <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(p))}</td>
                     <td class="border p-2 font-semibold">${p.HouseNo} - ${p.HouseName}</td>
                     <td class="border p-2">${p.MemberName} (${String(p.Mobile || '').replace(/^'/,'')})</td>
                     <td class="border p-2">${p.Years}</td>
-                    <td class="border p-2 font-bold">₹${Math.round(Number(p.Amount || 0))}</td>
+                    <td class="border p-2 font-bold">₹${Math.round(getEntryAmount(p))}</td>
                     <td class="border p-2 font-mono font-bold text-blue-700">${String(p.UTRNo || '').replace(/^'/,'')}</td>
                     <td class="border p-2 whitespace-nowrap">
                       <button onclick="handleApprovePayment('${p.ID}', 'Approved')" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded font-bold mr-1">Approve</button>
@@ -1457,7 +1493,7 @@
       const map = {};
       rows.forEach(r => {
         const h = formatHeadDisplay(r);
-        map[h] = (map[h] || 0) + Number(r.Amount || 0);
+        map[h] = (map[h] || 0) + getEntryAmount(r);
       });
       return Object.entries(map).map(([Head, Total]) => ({ Head, Total }));
     }
@@ -1475,12 +1511,12 @@
     function exportDayWiseExcel(fileName, type) {
       const rows = getFilteredSorted(type);
       const data = rows.map(r => ({
-        Date: formatDate(r.Date),
+        Date: formatDate(getEntryDate(r)),
         RefNo: type === "Income" ? (r.ReceiptNo || "") : (r.VoucherNo || ""),
         Name: r.Name || "",
         Description: r.Description || "",
         Head: formatHeadDisplay(r),
-        Amount: Number(r.Amount || 0)
+        Amount: getEntryAmount(r)
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
@@ -1499,10 +1535,10 @@
       Object.keys(groups).sort().forEach(head => {
         let subTotal = 0;
         groups[head].forEach(r => {
-          const amt = Number(r.Amount || 0);
+          const amt = getEntryAmount(r);
           subTotal += amt;
           sheetRows.push([
-            formatDate(r.Date),
+            formatDate(getEntryDate(r)),
             r[refKey] || "",
             r.Name || "",
             r.Description || "",
@@ -1531,7 +1567,7 @@
     function viewDayWisePDF(title, type) {
       const rows = getFilteredSorted(type);
       const refLabel = type === "Income" ? "Rec No" : "Vou No";
-      const html = `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>Description</th><th>Head</th><th>Amount</th></tr></thead><tbody>${rows.map(r => `<tr><td>${formatDate(r.Date)}</td><td>${type==='Income'?(r.ReceiptNo||''):(r.VoucherNo||'')}</td><td>${r.Name||''}</td><td>${r.Description||''}</td><td>${formatHeadDisplay(r)}</td><td style="text-align:right">${Number(r.Amount||0).toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
+      const html = `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>Description</th><th>Head</th><th>Amount</th></tr></thead><tbody>${rows.map(r => `<tr><td>${formatDate(getEntryDate(r))}</td><td>${type==='Income'?(r.ReceiptNo||''):(r.VoucherNo||'')}</td><td>${r.Name||''}</td><td>${r.Description||''}</td><td>${formatHeadDisplay(r)}</td><td style="text-align:right">${getEntryAmount(r).toFixed(2)}</td></tr>`).join("")}</tbody></table>`;
       openPrintWindow(title, html);
     }
 
@@ -1549,10 +1585,10 @@
         html += `<h4 class="head-title">${head}</h4>`;
         html += `<table><thead><tr><th>Date</th><th>${refLabel}</th><th>Name</th><th>Description</th><th>Head</th><th style="text-align:right">Amount</th></tr></thead><tbody>`;
         items.forEach(r => {
-          const amt = Number(r.Amount || 0);
+          const amt = getEntryAmount(r);
           subTotal += amt;
           html += `<tr>
-            <td>${formatDate(r.Date)}</td>
+            <td>${formatDate(getEntryDate(r))}</td>
             <td>${r[refKey] || ""}</td>
             <td>${r.Name || ""}</td>
             <td>${r.Description || ""}</td>
@@ -1573,8 +1609,8 @@
       const incHeads = DB.heads.filter(h => h.Type === "Income").map(h => h.HeadName);
       if (!incHeads.includes("Treasurer")) incHeads.push("Treasurer");
       const filtered = getFilteredSorted("Income");
-      const totalAmt = filtered.reduce((s, r) => s + Number(r.Amount || 0), 0);
-      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + Number(r.Amount || 0), 0);
+      const totalAmt = filtered.reduce((s, r) => s + getEntryAmount(r), 0);
+      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + getEntryAmount(r), 0);
       const headSummary = getHeadWiseSummary(filtered);
 
       box.innerHTML = `
@@ -1635,12 +1671,12 @@
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
           <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Rec No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Head</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr></thead>
           <tbody>${filtered.length ? filtered.map((r, i) => `<tr>
-            <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+            <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
             <td class="border p-2">${r.ReceiptNo || ""}</td>
             <td class="border p-2">${r.Name}</td>
             <td class="border p-2">${r.Description || ""}</td>
             <td class="border p-2">${formatHeadDisplay(r)}</td>
-            <td class="border p-2 font-semibold">₹${Number(r.Amount).toFixed(2)}</td>
+            <td class="border p-2 font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
             <td class="border p-2 whitespace-nowrap">
               <button onclick="moveEntry('Income','${r.ID}',-1)" ${i===0?'disabled':''} title="Up" class="px-1.5 py-0.5 bg-slate-200 hover:bg-slate-300 disabled:opacity-40 rounded text-xs mr-1">▲</button>
               <button onclick="moveEntry('Income','${r.ID}',1)" ${i===filtered.length-1?'disabled':''} title="Down" class="px-1.5 py-0.5 bg-slate-200 hover:bg-slate-300 disabled:opacity-40 rounded text-xs mr-1.5">▼</button>
@@ -1695,13 +1731,13 @@
       const r = DB.income.find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById("incEditId").value = r.ID;
-      document.getElementById("incDate").value = r.Date;
+      document.getElementById("incDate").value = getEntryDate(r);
       document.getElementById("incRec").value = r.ReceiptNo || "";
       document.getElementById("incName").value = r.Name;
       document.getElementById("incDesc").value = r.Description || "";
       const isTr = String(r.Head || "").trim().startsWith("Treasurer");
       document.getElementById("incHead").value = isTr ? "Treasurer" : r.Head;
-      document.getElementById("incAmt").value = r.Amount;
+      document.getElementById("incAmt").value = getEntryAmount(r);
       if (r.HouseNo) document.getElementById("incHouse").value = r.HouseNo;
       if (isTr) {
         const accVal = (r.Head === "Treasurer (Hand)" || r.Head === "Treasurer (A/c)") ? r.Head : r.AccountType;
@@ -1736,7 +1772,7 @@
         action: editId ? "updateIncome" : "addIncome",
         id: editId, date: document.getElementById("incDate").value, receiptNo: document.getElementById("incRec").value.trim(),
         name: document.getElementById("incName").value, description: finalDesc, head: finalHead,
-        amount: document.getElementById("incAmt").value, accountType: headVal === "Treasurer" ? accVal : "",
+        amount: Number(document.getElementById("incAmt").value || 0), accountType: headVal === "Treasurer" ? accVal : "",
         houseNo: houseNo, financialYear: yrs
       });
       if (res.success) {
@@ -1752,8 +1788,8 @@
       const expHeads = DB.heads.filter(h => h.Type === "Expense").map(h => h.HeadName);
       if (!expHeads.includes("Treasurer")) expHeads.push("Treasurer");
       const filtered = getFilteredSorted("Expense");
-      const totalAmt = filtered.reduce((s, r) => s + Number(r.Amount || 0), 0);
-      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + Number(r.Amount || 0), 0);
+      const totalAmt = filtered.reduce((s, r) => s + getEntryAmount(r), 0);
+      const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + getEntryAmount(r), 0);
       const headSummary = getHeadWiseSummary(filtered);
 
       box.innerHTML = `
@@ -1804,12 +1840,12 @@
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
           <thead class="bg-slate-100"><tr><th class="border p-2">Date</th><th class="border p-2">Vou No</th><th class="border p-2">Name</th><th class="border p-2">വിവരണം</th><th class="border p-2">Head</th><th class="border p-2">Amount</th><th class="border p-2">Action</th></tr></thead>
           <tbody>${filtered.length ? filtered.map((r, i) => `<tr>
-            <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+            <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
             <td class="border p-2">${r.VoucherNo || ""}</td>
             <td class="border p-2">${r.Name}</td>
             <td class="border p-2">${r.Description || ""}</td>
             <td class="border p-2">${formatHeadDisplay(r)}</td>
-            <td class="border p-2 font-semibold">₹${Number(r.Amount).toFixed(2)}</td>
+            <td class="border p-2 font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
             <td class="border p-2 whitespace-nowrap">
               <button onclick="moveEntry('Expense','${r.ID}',-1)" ${i===0?'disabled':''} title="Up" class="px-1.5 py-0.5 bg-slate-200 hover:bg-slate-300 disabled:opacity-40 rounded text-xs mr-1">▲</button>
               <button onclick="moveEntry('Expense','${r.ID}',1)" ${i===filtered.length-1?'disabled':''} title="Down" class="px-1.5 py-0.5 bg-slate-200 hover:bg-slate-300 disabled:opacity-40 rounded text-xs mr-1.5">▼</button>
@@ -1837,12 +1873,12 @@
       const r = DB.expense.find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById("expEditId").value = r.ID;
-      document.getElementById("expDate").value = r.Date;
+      document.getElementById("expDate").value = getEntryDate(r);
       document.getElementById("expVou").value = r.VoucherNo || "";
       document.getElementById("expName").value = r.Name;
       document.getElementById("expDesc").value = r.Description || "";
       document.getElementById("expHead").value = r.Head;
-      document.getElementById("expAmt").value = r.Amount;
+      document.getElementById("expAmt").value = getEntryAmount(r);
       if (r.AccountType) document.getElementById("expAcc").value = r.AccountType;
       toggleExpExtraFields();
       document.getElementById("expSubmitBtn").innerText = "Update Expense";
@@ -1865,7 +1901,7 @@
         action: editId ? "updateExpense" : "addExpense",
         id: editId, date: document.getElementById("expDate").value, voucherNo: document.getElementById("expVou").value.trim(),
         name: document.getElementById("expName").value, description: document.getElementById("expDesc").value,
-        head: headVal, amount: document.getElementById("expAmt").value,
+        head: headVal, amount: Number(document.getElementById("expAmt").value || 0),
         accountType: headVal === "Treasurer" ? document.getElementById("expAcc").value : ""
       });
       if (res.success) { await loadAllData(); renderExpensePage(document.getElementById("pageContent")); }
@@ -1887,26 +1923,26 @@
 
     function calcMonthly() {
       const m = document.getElementById("selMonth").value;
-      const inc = DB.income.filter(r => String(r.Date).startsWith(m));
-      const exp = DB.expense.filter(r => String(r.Date).startsWith(m));
-      const totInc = inc.reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const totExp = exp.reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const totIncExclTr = inc.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const totExpExclTr = exp.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const inc = DB.income.filter(r => String(getEntryDate(r)).startsWith(m));
+      const exp = DB.expense.filter(r => String(getEntryDate(r)).startsWith(m));
+      const totInc = inc.reduce((a, b) => a + getEntryAmount(b), 0);
+      const totExp = exp.reduce((a, b) => a + getEntryAmount(b), 0);
+      const totIncExclTr = inc.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + getEntryAmount(b), 0);
+      const totExpExclTr = exp.filter(r => !isTreasurerHead(r)).reduce((a, b) => a + getEntryAmount(b), 0);
       const balExclTr = totIncExclTr - totExpExclTr;
       const isHand = (r) => formatHeadDisplay(r) === "Treasurer (Hand)";
       const isBank = (r) => formatHeadDisplay(r) === "Treasurer (A/c)";
       const trExpHand = DB.expense.filter(isHand), trExpBank = DB.expense.filter(isBank);
-      const trExpHandTot = trExpHand.reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const trExpBankTot = trExpBank.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const trExpHandTot = trExpHand.reduce((a, b) => a + getEntryAmount(b), 0);
+      const trExpBankTot = trExpBank.reduce((a, b) => a + getEntryAmount(b), 0);
       const trExpGrand = trExpHandTot + trExpBankTot;
       const trIncHand = DB.income.filter(isHand), trIncBank = DB.income.filter(isBank);
-      const trIncHandTot = trIncHand.reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const trIncBankTot = trIncBank.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const trIncHandTot = trIncHand.reduce((a, b) => a + getEntryAmount(b), 0);
+      const trIncBankTot = trIncBank.reduce((a, b) => a + getEntryAmount(b), 0);
       const trIncGrand = trIncHandTot + trIncBankTot;
       const grossHand = trExpHandTot - trIncHandTot, grossBank = trExpBankTot - trIncBankTot, grossGrand = trExpGrand - trIncGrand;
       const buildListRows = (arr, refKey) => arr.length
-        ? arr.map(r => `<tr><td class="border p-1.5 whitespace-nowrap">${formatDate(r.Date)}</td><td class="border p-1.5">${r[refKey] || ""}</td><td class="border p-1.5">${r.Name || ""}</td><td class="border p-1.5">${r.Description || ""}</td><td class="border p-1.5 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td></tr>`).join("")
+        ? arr.map(r => `<tr><td class="border p-1.5 whitespace-nowrap">${formatDate(getEntryDate(r))}</td><td class="border p-1.5">${r[refKey] || ""}</td><td class="border p-1.5">${r.Name || ""}</td><td class="border p-1.5">${r.Description || ""}</td><td class="border p-1.5 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td></tr>`).join("")
         : `<tr><td colspan="5" class="text-center p-2 text-slate-400">വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`;
 
       document.getElementById("monthlyReport").innerHTML = `
@@ -1945,15 +1981,16 @@
         </div>`;
     }
 
+    // 5. THARLIYA ACCOUNT (FIXED Income/Expense Split & Date Parsing)
     function renderTharliyaPage(box) {
-      const sortByDate = (a, b) => String(a.Date || "").localeCompare(String(b.Date || ""));
-      const incRows = DB.tharliya.filter(r => r.Type !== "Expense").sort(sortByDate);
-      const expRows = DB.tharliya.filter(r => r.Type === "Expense").sort(sortByDate);
+      const sortByDate = (a, b) => String(getEntryDate(a)).localeCompare(String(getEntryDate(b)));
+      const incRows = (DB.tharliya || []).filter(r => !isTharliyaExpense(r)).sort(sortByDate);
+      const expRows = (DB.tharliya || []).filter(r => isTharliyaExpense(r)).sort(sortByDate);
 
-      const paidTot = incRows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const unpaidTot = incRows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const paidTot = incRows.filter(r => String(r.Status || "").trim().toLowerCase() === "paid").reduce((a, b) => a + getEntryAmount(b), 0);
+      const unpaidTot = incRows.filter(r => String(r.Status || "").trim().toLowerCase() !== "paid").reduce((a, b) => a + getEntryAmount(b), 0);
       const totalInc = paidTot + unpaidTot;
-      const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const expTot = expRows.reduce((a, b) => a + getEntryAmount(b), 0);
       const balance = paidTot - expTot;
 
       const thQrSrc = getQR("tharliya");
@@ -1995,13 +2032,14 @@
             <tbody>
               ${incRows.length ? incRows.map(r => {
                 const isDisp = isRowDisplayed(r);
+                const isPaid = String(r.Status || "").trim().toLowerCase() === "paid";
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
                   <td class="border p-2">${r.ReceiptNo || ""}</td>
-                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2">${r.Name || ""}</td>
                   <td class="border p-2">${r.Description || ""}</td>
-                  <td class="border p-2 font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
-                  <td class="border p-2 text-center"><button onclick="toggleTharliya('${r.ID}','${r.Status==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${r.Status==='Paid'?'bg-green-600':'bg-red-500'}">${r.Status}</button></td>
+                  <td class="border p-2 font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
+                  <td class="border p-2 text-center"><button onclick="toggleTharliya('${r.ID}','${isPaid?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${isPaid?'bg-green-600':'bg-red-500'}">${isPaid?'Paid':'Unpaid'}</button></td>
                   <td class="border p-2 whitespace-nowrap">
                     <button onclick="openTharliyaPoster('${r.ID}')" class="bg-green-500 text-white px-2 py-0.5 rounded text-xs mr-1">WA</button>
                     <button onclick="toggleTharliyaDisplay('${r.ID}','${isDisp ? 'UnDisplay' : 'Display'}')" class="text-xs font-semibold px-2 py-0.5 rounded mr-1 ${isDisp ? 'bg-blue-600 text-white' : 'bg-amber-500 text-white'}">${isDisp ? 'Display' : 'UnDisplay'}</button>
@@ -2039,11 +2077,11 @@
               ${expRows.length ? expRows.map(r => {
                 const isDisp = isRowDisplayed(r);
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                  <td class="border p-2">${r.ReceiptNo || r.VoucherNo || ""}</td>
-                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
+                  <td class="border p-2">${r.VoucherNo || r.ReceiptNo || ""}</td>
+                  <td class="border p-2">${r.Name || ""}</td>
                   <td class="border p-2">${r.Description || ""}</td>
-                  <td class="border p-2 font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                   <td class="border p-2 text-center">
                     <button onclick="toggleTharliyaDisplay('${r.ID}','${isDisp ? 'UnDisplay' : 'Display'}')" class="text-xs font-semibold px-2 py-1 rounded text-white ${isDisp ? 'bg-blue-600' : 'bg-amber-500'}">${isDisp ? 'Display' : 'UnDisplay'}</button>
                   </td>
@@ -2063,11 +2101,11 @@
       const r = DB.tharliya.find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById("thIncEditId").value = r.ID;
-      document.getElementById("thIncDate").value = r.Date;
+      document.getElementById("thIncDate").value = getEntryDate(r);
       document.getElementById("thIncRec").value = r.ReceiptNo || "";
-      document.getElementById("thIncName").value = r.Name;
+      document.getElementById("thIncName").value = r.Name || "";
       document.getElementById("thIncDesc").value = r.Description || "";
-      document.getElementById("thIncAmt").value = r.Amount;
+      document.getElementById("thIncAmt").value = getEntryAmount(r);
       document.getElementById("thIncSubmitBtn").innerText = "Update";
       document.getElementById("thIncCancelBtn").classList.remove("hidden");
     }
@@ -2075,12 +2113,19 @@
     async function saveTharliyaIncome(e) {
       e.preventDefault();
       const editId = document.getElementById("thIncEditId").value;
+      const dateVal = document.getElementById("thIncDate").value;
       const res = await apiCall({
         action: editId ? "updateTharliya" : "addTharliya",
-        id: editId, type: "Income", date: document.getElementById("thIncDate").value,
-        receiptNo: document.getElementById("thIncRec").value.trim(), name: document.getElementById("thIncName").value,
-        description: document.getElementById("thIncDesc").value, amount: document.getElementById("thIncAmt").value,
-        status: "Unpaid", display: "UnDisplay"
+        id: editId,
+        type: "Income",
+        date: dateVal,
+        entryDate: dateVal,
+        receiptNo: document.getElementById("thIncRec").value.trim(),
+        name: document.getElementById("thIncName").value.trim(),
+        description: document.getElementById("thIncDesc").value.trim(),
+        amount: Number(document.getElementById("thIncAmt").value || 0),
+        status: "Unpaid",
+        display: "UnDisplay"
       });
       if (res.success) { await loadAllData(); renderTharliyaPage(document.getElementById("pageContent")); }
     }
@@ -2089,11 +2134,11 @@
       const r = DB.tharliya.find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById("thExpEditId").value = r.ID;
-      document.getElementById("thExpDate").value = r.Date;
-      document.getElementById("thExpVou").value = r.ReceiptNo || r.VoucherNo || "";
-      document.getElementById("thExpName").value = r.Name;
+      document.getElementById("thExpDate").value = getEntryDate(r);
+      document.getElementById("thExpVou").value = r.VoucherNo || r.ReceiptNo || "";
+      document.getElementById("thExpName").value = r.Name || "";
       document.getElementById("thExpDesc").value = r.Description || "";
-      document.getElementById("thExpAmt").value = r.Amount;
+      document.getElementById("thExpAmt").value = getEntryAmount(r);
       document.getElementById("thExpSubmitBtn").innerText = "Update";
       document.getElementById("thExpCancelBtn").classList.remove("hidden");
     }
@@ -2101,12 +2146,21 @@
     async function saveTharliyaExpense(e) {
       e.preventDefault();
       const editId = document.getElementById("thExpEditId").value;
+      const dateVal = document.getElementById("thExpDate").value;
+      const vouVal = document.getElementById("thExpVou").value.trim();
       const res = await apiCall({
         action: editId ? "updateTharliya" : "addTharliya",
-        id: editId, type: "Expense", date: document.getElementById("thExpDate").value,
-        receiptNo: document.getElementById("thExpVou").value.trim(), name: document.getElementById("thExpName").value,
-        description: document.getElementById("thExpDesc").value, amount: document.getElementById("thExpAmt").value,
-        status: "Paid", display: "UnDisplay"
+        id: editId,
+        type: "Expense",
+        date: dateVal,
+        entryDate: dateVal,
+        voucherNo: vouVal,
+        receiptNo: vouVal,
+        name: document.getElementById("thExpName").value.trim(),
+        description: document.getElementById("thExpDesc").value.trim(),
+        amount: Number(document.getElementById("thExpAmt").value || 0),
+        status: "Paid",
+        display: "UnDisplay"
       });
       if (res.success) { await loadAllData(); renderTharliyaPage(document.getElementById("pageContent")); }
     }
@@ -2137,11 +2191,11 @@
       const f = POSTER_CONFIG.fields;
       box.appendChild(createPosterField(f.title, "തർളിയ രസീത്"));
       box.appendChild(createPosterField(f.receiptNo, `രസീത് നം: ${r.ReceiptNo || '-'}`));
-      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(r.Date)}`));
+      box.appendChild(createPosterField(f.date, `തീയതി: ${formatDate(getEntryDate(r))}`));
       box.appendChild(createPosterField(f.name, r.Name));
       box.appendChild(createPosterField(f.description, r.Description || ""));
       box.appendChild(createPosterField(f.head, `സ്റ്റാറ്റസ്: ${r.Status || 'Unpaid'}`));
-      box.appendChild(createPosterField(f.amount, `₹${Number(r.Amount || 0).toFixed(2)}`));
+      box.appendChild(createPosterField(f.amount, `₹${getEntryAmount(r).toFixed(2)}`));
       box.appendChild(createPosterField(f.footer, f.footer.text || "നന്ദി.. അല്ലാഹു സ്വീകരിക്കട്ടെ.. ആമീൻ.."));
       document.getElementById("posterModal").classList.remove("hidden");
     }
@@ -2150,14 +2204,14 @@
       const vis = getMemberPageVisibility();
       const thVis = getSummaryVisibility("tharliya");
 
-      const thIncAll = DB.tharliya.filter(r => r.Type !== "Expense");
+      const thIncAll = (DB.tharliya || []).filter(r => !isTharliyaExpense(r));
       const thIncDisp = thIncAll.filter(isRowDisplayed);
-      const thPaidTot = thIncAll.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const thUnpaidTot = thIncAll.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thPaidTot = thIncAll.filter(r => String(r.Status || "").trim().toLowerCase() === "paid").reduce((a, b) => a + getEntryAmount(b), 0);
+      const thUnpaidTot = thIncAll.filter(r => String(r.Status || "").trim().toLowerCase() !== "paid").reduce((a, b) => a + getEntryAmount(b), 0);
       const thTotal = thPaidTot + thUnpaidTot;
-      const thExpAll = DB.tharliya.filter(r => r.Type === "Expense");
+      const thExpAll = (DB.tharliya || []).filter(r => isTharliyaExpense(r));
       const thExpDisp = thExpAll.filter(isRowDisplayed);
-      const thExpTot = thExpAll.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const thExpTot = thExpAll.reduce((a, b) => a + getEntryAmount(b), 0);
       const thBal = thPaidTot - thExpTot;
 
       const buildSummaryCards = (sVis, stats) => {
@@ -2182,10 +2236,10 @@
             <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
             <tbody>
               ${thIncDisp.length ? thIncDisp.map(r => `<tr>
-                <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                <td class="border p-2">${r.Name}</td>
+                <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
+                <td class="border p-2">${r.Name || ""}</td>
                 <td class="border p-2">${r.Description || ""}</td>
-                <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
               </tr>`).join("") : `<tr><td colspan="4" class="text-center p-4 text-slate-400">Display ചെയ്യപ്പെട്ട വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
             </tbody>
           </table>
@@ -2198,10 +2252,10 @@
               <thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
               <tbody>
                 ${thExpDisp.map(r => `<tr>
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
-                  <td class="border p-2">${r.Name}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
+                  <td class="border p-2">${r.Name || ""}</td>
                   <td class="border p-2">${r.Description || ""}</td>
-                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                 </tr>`).join("")}
               </tbody>
             </table>
@@ -2211,6 +2265,7 @@
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
+    // 7 & 8. COLLECTION 1 & 2 (FIXED Amount Saving & Reading)
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
@@ -2223,10 +2278,10 @@
         const displayRows = rows.filter(isRowDisplayed);
         const expDisplayRows = expRows.filter(isRowDisplayed);
 
-        const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-        const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + getEntryAmount(b), 0);
+        const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + getEntryAmount(b), 0);
         const totalAmt = paidTot + unpaidTot;
-        const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+        const expTot = expRows.reduce((a, b) => a + getEntryAmount(b), 0);
         const balance = paidTot - expTot;
 
         const summaryCards = [
@@ -2248,9 +2303,9 @@
               <thead class="bg-slate-100"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-right">തുക</th></tr></thead>
               <tbody>
                 ${displayRows.length ? displayRows.map(r => `<tr>
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
                   <td class="border p-2">${r.Name}</td>
-                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                 </tr>`).join("") : `<tr><td colspan="3" class="text-center p-4 text-slate-400">Display ചെയ്യപ്പെട്ട വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`}
               </tbody>
             </table>
@@ -2263,10 +2318,10 @@
                 <thead class="bg-red-50"><tr><th class="border p-2 text-left">തീയതി</th><th class="border p-2 text-left">പേര്</th><th class="border p-2 text-left">വിവരണം</th><th class="border p-2 text-right">തുക</th></tr></thead>
                 <tbody>
                   ${expDisplayRows.map(r => `<tr>
-                    <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                    <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
                     <td class="border p-2">${r.Name}</td>
                     <td class="border p-2">${r.Description || ""}</td>
-                    <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                    <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                   </tr>`).join("")}
                 </tbody>
               </table>
@@ -2278,10 +2333,10 @@
         return;
       }
 
-      const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
-      const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const paidTot = rows.filter(r => r.Status === "Paid").reduce((a, b) => a + getEntryAmount(b), 0);
+      const unpaidTot = rows.filter(r => r.Status !== "Paid").reduce((a, b) => a + getEntryAmount(b), 0);
       const totalAmt = paidTot + unpaidTot;
-      const expTot = expRows.reduce((a, b) => a + Number(b.Amount || 0), 0);
+      const expTot = expRows.reduce((a, b) => a + getEntryAmount(b), 0);
       const balance = paidTot - expTot;
 
       box.innerHTML = `
@@ -2309,9 +2364,9 @@
                 const st = r.Status === "Paid" ? "Paid" : "Unpaid";
                 const disp = isRowDisplayed(r);
                 return `<tr class="${!disp ? 'bg-slate-50 text-slate-500' : ''}">
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
                   <td class="border p-2">${r.Name}</td>
-                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                   <td class="border p-2 text-center"><button onclick="toggleCollectionStatus(${num},'${r.ID}','${st==='Paid'?'Unpaid':'Paid'}')" class="px-2 py-1 rounded text-xs font-bold text-white ${st==='Paid'?'bg-green-600':'bg-red-500'}">${st}</button></td>
                   <td class="border p-2 text-center"><button onclick="toggleCollectionDisplay(${num},'${r.ID}','${disp?'UnDisplay':'Display'}')" class="px-2 py-1 rounded text-xs font-bold ${disp?'bg-blue-600 text-white':'bg-amber-500 text-white'}">${disp?'Display':'UnDisplay'}</button></td>
                   <td class="border p-2 whitespace-nowrap">
@@ -2348,11 +2403,11 @@
               ${expRows.length ? expRows.map(r => {
                 const isDisp = isRowDisplayed(r);
                 return `<tr class="${!isDisp ? 'bg-slate-50 text-slate-500' : ''}">
-                  <td class="border p-2 whitespace-nowrap">${formatDate(r.Date)}</td>
+                  <td class="border p-2 whitespace-nowrap">${formatDate(getEntryDate(r))}</td>
                   <td class="border p-2">${r.VoucherNo || ""}</td>
                   <td class="border p-2">${r.Name}</td>
                   <td class="border p-2">${r.Description || ""}</td>
-                  <td class="border p-2 text-right font-semibold">₹${Number(r.Amount || 0).toFixed(2)}</td>
+                  <td class="border p-2 text-right font-semibold">₹${getEntryAmount(r).toFixed(2)}</td>
                   <td class="border p-2 text-center">
                     <button onclick="toggleCollectionExpDisplay(${num},'${r.ID}','${isDisp ? 'UnDisplay' : 'Display'}')" class="text-xs font-semibold px-2 py-1 rounded text-white ${isDisp ? 'bg-blue-600' : 'bg-amber-500'}">${isDisp ? 'Display' : 'UnDisplay'}</button>
                   </td>
@@ -2373,9 +2428,9 @@
       const r = (DB[key] || []).find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById(`cEditId_${num}`).value = r.ID;
-      document.getElementById(`cDate_${num}`).value = r.Date || "";
+      document.getElementById(`cDate_${num}`).value = getEntryDate(r);
       document.getElementById(`cName_${num}`).value = r.Name || "";
-      document.getElementById(`cAmt_${num}`).value = r.Amount || "";
+      document.getElementById(`cAmt_${num}`).value = getEntryAmount(r);
       document.getElementById(`cSubmitBtn_${num}`).innerText = "Update";
       document.getElementById(`cCancelBtn_${num}`).classList.remove("hidden");
     }
@@ -2384,13 +2439,15 @@
       e.preventDefault();
       const key = num === 1 ? "collection1" : "collection2";
       const editId = document.getElementById(`cEditId_${num}`).value;
+      const amtVal = parseFloat(document.getElementById(`cAmt_${num}`).value || "0");
       const res = await apiCall({
         action: editId ? "updateCollection" : "addCollection",
         id: editId,
         collectionKey: key,
         date: document.getElementById(`cDate_${num}`).value,
-        name: document.getElementById(`cName_${num}`).value,
-        amount: document.getElementById(`cAmt_${num}`).value,
+        name: document.getElementById(`cName_${num}`).value.trim(),
+        amount: isNaN(amtVal) ? 0 : amtVal,
+        Amount: isNaN(amtVal) ? 0 : amtVal,
         status: "Unpaid",
         display: "UnDisplay"
       });
@@ -2422,11 +2479,11 @@
       const r = getLocalExpenses(key).find(x => String(x.ID) === String(id));
       if (!r) return;
       document.getElementById(`ceEditId_${num}`).value = r.ID;
-      document.getElementById(`ceDate_${num}`).value = r.Date || "";
+      document.getElementById(`ceDate_${num}`).value = getEntryDate(r);
       document.getElementById(`ceVou_${num}`).value = r.VoucherNo || "";
       document.getElementById(`ceName_${num}`).value = r.Name || "";
       document.getElementById(`ceDesc_${num}`).value = r.Description || "";
-      document.getElementById(`ceAmt_${num}`).value = r.Amount || "";
+      document.getElementById(`ceAmt_${num}`).value = getEntryAmount(r);
       document.getElementById(`ceSubmitBtn_${num}`).innerText = "Update";
       document.getElementById(`ceCancelBtn_${num}`).classList.remove("hidden");
     }
@@ -2435,15 +2492,17 @@
       e.preventDefault();
       const key = num === 1 ? "collection1" : "collection2";
       const editId = document.getElementById(`ceEditId_${num}`).value;
+      const amtVal = parseFloat(document.getElementById(`ceAmt_${num}`).value || "0");
       const res = await apiCall({
         action: editId ? "updateCollectionExpense" : "addCollectionExpense",
         id: editId,
         collectionKey: key,
         date: document.getElementById(`ceDate_${num}`).value,
         voucherNo: document.getElementById(`ceVou_${num}`).value.trim(),
-        name: document.getElementById(`ceName_${num}`).value,
-        description: document.getElementById(`ceDesc_${num}`).value,
-        amount: document.getElementById(`ceAmt_${num}`).value,
+        name: document.getElementById(`ceName_${num}`).value.trim(),
+        description: document.getElementById(`ceDesc_${num}`).value.trim(),
+        amount: isNaN(amtVal) ? 0 : amtVal,
+        Amount: isNaN(amtVal) ? 0 : amtVal,
         display: "UnDisplay"
       });
       if (res.success) {
