@@ -2065,11 +2065,11 @@
       const balExclTr = totIncExclTr - totExpExclTr;
       const isHand = (r) => formatHeadDisplay(r) === "Treasurer (Hand)";
       const isBank = (r) => formatHeadDisplay(r) === "Treasurer (A/c)";
-      const trExpHand = DB.expense.filter(isHand), trExpBank = DB.expense.filter(isBank);
+      const trExpHand = exp.filter(isHand), trExpBank = exp.filter(isBank);
       const trExpHandTot = trExpHand.reduce((a, b) => a + getEntryAmount(b), 0);
       const trExpBankTot = trExpBank.reduce((a, b) => a + getEntryAmount(b), 0);
       const trExpGrand = trExpHandTot + trExpBankTot;
-      const trIncHand = DB.income.filter(isHand), trIncBank = DB.income.filter(isBank);
+      const trIncHand = inc.filter(isHand), trIncBank = inc.filter(isBank);
       const trIncHandTot = trIncHand.reduce((a, b) => a + getEntryAmount(b), 0);
       const trIncBankTot = trIncBank.reduce((a, b) => a + getEntryAmount(b), 0);
       const trIncGrand = trIncHandTot + trIncBankTot;
@@ -2085,13 +2085,13 @@
           <div class="p-3 bg-blue-100 rounded-xl"><div class="text-xs">Balance (${m})</div><div class="text-xl font-bold">₹${(totInc - totExp).toFixed(2)}</div></div>
         </div>
         <div class="border rounded-xl p-4 bg-red-50/40 mb-5 space-y-4">
-          <h4 class="font-bold text-red-800 text-md">Treasurer Expense (Hand & A/c)</h4>
+          <h4 class="font-bold text-red-800 text-md">Treasurer Expense (Hand & A/c — ${m})</h4>
           <div><h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Expense</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trExpHand, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trExpHandTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div><h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Expense</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Vou No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trExpBank, "VoucherNo")}<tr class="bg-red-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trExpBankTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div class="bg-red-100 border border-red-200 rounded-lg p-3 text-right font-bold text-red-900">Treasurer Expense Grand Total: ₹${trExpGrand.toFixed(2)}</div>
         </div>
         <div class="border rounded-xl p-4 bg-emerald-50/40 mb-5 space-y-4">
-          <h4 class="font-bold text-emerald-800 text-md">Treasurer Income (Hand & A/c)</h4>
+          <h4 class="font-bold text-emerald-800 text-md">Treasurer Income (Hand & A/c — ${m})</h4>
           <div><h5 class="font-semibold text-sm mb-1">1. Treasurer (Hand) — Income</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trIncHand, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (Hand) Total</td><td class="border p-1.5 text-right">₹${trIncHandTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div><h5 class="font-semibold text-sm mb-1">2. Treasurer (A/c) — Income</h5><div class="overflow-x-auto bg-white"><table class="w-full text-xs border"><thead class="bg-slate-100"><tr><th class="border p-1.5">Date</th><th class="border p-1.5">Rec No</th><th class="border p-1.5">Name</th><th class="border p-1.5">വിവരണം</th><th class="border p-1.5 text-right">Amount</th></tr></thead><tbody>${buildListRows(trIncBank, "ReceiptNo")}<tr class="bg-emerald-50 font-bold"><td colspan="4" class="border p-1.5 text-right">Treasurer (A/c) Total</td><td class="border p-1.5 text-right">₹${trIncBankTot.toFixed(2)}</td></tr></tbody></table></div></div>
           <div class="bg-emerald-100 border border-emerald-200 rounded-lg p-3 text-right font-bold text-emerald-900">Treasurer Income Grand Total: ₹${trIncGrand.toFixed(2)}</div>
