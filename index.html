@@ -157,7 +157,7 @@
       backgroundColor: "linear-gradient(135deg, #064e3b 0%, #047857 55%, #10b981 100%)",
       fields: {
         title:       { top: 80,  left: 50,  width: 280, size: 22, color: "#fef08a", align: "center", weight: "700" },
-        receiptNo:   { top: 100,  left: 22,  width: 160, size: 13, color: "#000000", align: "left",   weight: "600" },
+        receiptNo:   { top: 100, left: 22,  width: 160, size: 13, color: "#000000", align: "left",   weight: "600" },
         date:        { top: 90,  left: 140, width: 160, size: 13, color: "#000000", align: "right",  weight: "600" },
         name:        { top: 135, left: 50,  width: 280, size: 20, color: "#ffffff", align: "center", weight: "700" },
         description: { top: 175, left: 50,  width: 280, size: 14, color: "#d1fae5", align: "center", weight: "400" },
@@ -249,7 +249,6 @@
       const t = String(r.Type || r.type || r.EntryType || "").trim().toLowerCase();
       if (t === "expense" || t === "exp" || t.includes("ചെലവ്")) return true;
       if (t === "income" || t === "inc" || t.includes("വരവ്")) return false;
-      // Fallback: check if Date column accidentally holds "Expense"
       const d = String(r.Date || r.date || "").trim().toLowerCase();
       if (d === "expense" || d === "exp") return true;
       return Boolean(r.VoucherNo && !r.ReceiptNo);
@@ -262,7 +261,6 @@
         const s = String(c || "").trim();
         if (!s) continue;
         const low = s.toLowerCase();
-        // Skip accidentally mapped "Income" / "Expense" strings in Date column
         if (low === "income" || low === "expense" || low === "inc" || low === "exp") continue;
         return s;
       }
@@ -1605,6 +1603,124 @@
       openPrintWindow(title, html);
     }
 
+    // COMBINED DAY-WISE INCOME & EXPENSE (7 COLS) — PDF VIEW
+    function viewCombinedDayWisePDF(title) {
+      const m = SELECTED_MONTH;
+      const incRows = (DB.income || [])
+        .filter(r => !m || String(getEntryDate(r)).startsWith(m))
+        .map(r => ({ ...r, _kind: "Income", _date: getEntryDate(r), _ref: r.ReceiptNo || "" }));
+
+      const expRows = (DB.expense || [])
+        .filter(r => !m || String(getEntryDate(r)).startsWith(m))
+        .map(r => ({ ...r, _kind: "Expense", _date: getEntryDate(r), _ref: r.VoucherNo || "" }));
+
+      const combined = [...incRows, ...expRows];
+      combined.sort((a, b) => {
+        const dCmp = String(a._date || "").localeCompare(String(b._date || ""));
+        if (dCmp !== 0) return dCmp;
+        return naturalCompare(a._ref, b._ref);
+      });
+
+      let totalIncome = 0;
+      let totalExpense = 0;
+
+      const rowsHtml = combined.length
+        ? combined.map(r => {
+            const amt = getEntryAmount(r);
+            const isInc = r._kind === "Income";
+            if (isInc) totalIncome += amt;
+            else totalExpense += amt;
+
+            return `<tr>
+              <td style="white-space:nowrap">${formatDate(r._date)}</td>
+              <td>${r._ref}</td>
+              <td>${r.Name || ""}</td>
+              <td>${r.Description || ""}</td>
+              <td>${formatHeadDisplay(r)}</td>
+              <td style="text-align:right; color:#047857; font-weight:600">${isInc ? `₹${amt.toFixed(2)}` : ""}</td>
+              <td style="text-align:right; color:#b91c1c; font-weight:600">${!isInc ? `₹${amt.toFixed(2)}` : ""}</td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="7" style="text-align:center; padding:12px;">ഈ മാസം വിവരങ്ങൾ ഒന്നുമില്ല.</td></tr>`;
+
+      const html = `
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Rec/Vou No</th>
+              <th>Name</th>
+              <th>Description</th>
+              <th>Head</th>
+              <th style="text-align:right">Income</th>
+              <th style="text-align:right">Expense</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr class="sub">
+              <td colspan="5" style="text-align:right; font-weight:bold;">Total</td>
+              <td style="text-align:right; color:#047857; font-weight:bold;">₹${totalIncome.toFixed(2)}</td>
+              <td style="text-align:right; color:#b91c1c; font-weight:bold;">₹${totalExpense.toFixed(2)}</td>
+            </tr>
+            <tr class="grand">
+              <td colspan="5" style="text-align:right;">Balance (Income - Expense)</td>
+              <td colspan="2" style="text-align:center;">₹${(totalIncome - totalExpense).toFixed(2)}</td>
+            </tr>
+          </tbody>
+        </table>
+      `;
+      openPrintWindow(title, html);
+    }
+
+    // COMBINED DAY-WISE INCOME & EXPENSE (7 COLS) — EXCEL EXPORT
+    function exportCombinedDayWiseExcel(fileName) {
+      const m = SELECTED_MONTH;
+      const incRows = (DB.income || [])
+        .filter(r => !m || String(getEntryDate(r)).startsWith(m))
+        .map(r => ({ ...r, _kind: "Income", _date: getEntryDate(r), _ref: r.ReceiptNo || "" }));
+
+      const expRows = (DB.expense || [])
+        .filter(r => !m || String(getEntryDate(r)).startsWith(m))
+        .map(r => ({ ...r, _kind: "Expense", _date: getEntryDate(r), _ref: r.VoucherNo || "" }));
+
+      const combined = [...incRows, ...expRows];
+      combined.sort((a, b) => {
+        const dCmp = String(a._date || "").localeCompare(String(b._date || ""));
+        if (dCmp !== 0) return dCmp;
+        return naturalCompare(a._ref, b._ref);
+      });
+
+      const sheetRows = [["Date", "Rec/Vou No", "Name", "Description", "Head", "Income", "Expense"]];
+      let totalIncome = 0;
+      let totalExpense = 0;
+
+      combined.forEach(r => {
+        const amt = getEntryAmount(r);
+        const isInc = r._kind === "Income";
+        if (isInc) totalIncome += amt;
+        else totalExpense += amt;
+
+        sheetRows.push([
+          formatDate(r._date),
+          r._ref,
+          r.Name || "",
+          r.Description || "",
+          formatHeadDisplay(r),
+          isInc ? amt : "",
+          !isInc ? amt : ""
+        ]);
+      });
+
+      sheetRows.push(["", "", "", "", "Total", totalIncome, totalExpense]);
+      sheetRows.push(["", "", "", "", "Balance (Income - Expense)", totalIncome - totalExpense, ""]);
+
+      const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Combined_DayWise");
+      XLSX.writeFile(wb, `${fileName}.xlsx`);
+    }
+
     function renderIncomePage(box) {
       const incHeads = DB.heads.filter(h => h.Type === "Income").map(h => h.HeadName);
       if (!incHeads.includes("Treasurer")) incHeads.push("Treasurer");
@@ -1666,6 +1782,8 @@
           <button onclick="viewDayWisePDF('Income Day-wise (${SELECTED_MONTH})', 'Income')" class="bg-red-600 text-white px-3 py-1.5 rounded text-sm">Day-wise PDF View</button>
           <button onclick="exportHeadWiseExcel('Income_HeadWise_${SELECTED_MONTH}', 'Income')" class="bg-teal-700 text-white px-3 py-1.5 rounded text-sm">Head-wise Excel (6 Cols)</button>
           <button onclick="viewHeadWisePDF('Income Head-wise (${SELECTED_MONTH})', 'Income')" class="bg-rose-700 text-white px-3 py-1.5 rounded text-sm">Head-wise PDF View (6 Cols)</button>
+          <button onclick="viewCombinedDayWisePDF('Combined Day-wise Income & Expense (' + (SELECTED_MONTH || 'All') + ')')" class="bg-blue-700 text-white px-3 py-1.5 rounded text-sm">Combined Day-wise PDF (7 Cols)</button>
+          <button onclick="exportCombinedDayWiseExcel('Combined_DayWise_' + (SELECTED_MONTH || 'All'))" class="bg-indigo-700 text-white px-3 py-1.5 rounded text-sm">Combined Day-wise Excel (7 Cols)</button>
         </div>
         <h4 class="font-bold text-md mb-2">Day-wise Income Details</h4>
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
@@ -1835,6 +1953,8 @@
           <button onclick="viewDayWisePDF('Expense Day-wise (${SELECTED_MONTH})', 'Expense')" class="bg-red-600 text-white px-3 py-1.5 rounded text-sm">Day-wise PDF View</button>
           <button onclick="exportHeadWiseExcel('Expense_HeadWise_${SELECTED_MONTH}', 'Expense')" class="bg-teal-700 text-white px-3 py-1.5 rounded text-sm">Head-wise Excel (6 Cols)</button>
           <button onclick="viewHeadWisePDF('Expense Head-wise (${SELECTED_MONTH})', 'Expense')" class="bg-rose-700 text-white px-3 py-1.5 rounded text-sm">Head-wise PDF View (6 Cols)</button>
+          <button onclick="viewCombinedDayWisePDF('Combined Day-wise Income & Expense (' + (SELECTED_MONTH || 'All') + ')')" class="bg-blue-700 text-white px-3 py-1.5 rounded text-sm">Combined Day-wise PDF (7 Cols)</button>
+          <button onclick="exportCombinedDayWiseExcel('Combined_DayWise_' + (SELECTED_MONTH || 'All'))" class="bg-indigo-700 text-white px-3 py-1.5 rounded text-sm">Combined Day-wise Excel (7 Cols)</button>
         </div>
         <h4 class="font-bold text-md mb-2">Day-wise Expense Details</h4>
         <div class="overflow-x-auto mb-6"><table class="w-full text-sm border">
@@ -1913,10 +2033,23 @@
       if (res.success) { await loadAllData(); renderPage(sheetName.toLowerCase()); }
     }
 
+    // 4. MONTH-WISE ACCOUNT (TOP COMBINED DAY-WISE PDF & EXCEL BUTTONS)
     function renderMonthlyPage(box) {
       box.innerHTML = `
-        <h3 class="text-lg font-bold mb-3">Month-wise Account</h3>
-        <input type="month" id="selMonth" value="${SELECTED_MONTH}" onchange="SELECTED_MONTH=this.value; calcMonthly()" class="border p-2 rounded mb-4">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <h3 class="text-lg font-bold">Month-wise Account</h3>
+            <input type="month" id="selMonth" value="${SELECTED_MONTH}" onchange="SELECTED_MONTH=this.value; calcMonthly()" class="border p-2 rounded-lg text-sm">
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="viewCombinedDayWisePDF('Combined Day-wise Income & Expense (' + (SELECTED_MONTH || 'All') + ')')" class="bg-blue-700 hover:bg-blue-800 text-white px-3 py-2 rounded-lg text-sm font-semibold shadow-sm">
+              Combined Day-wise PDF (7 Cols)
+            </button>
+            <button type="button" onclick="exportCombinedDayWiseExcel('Combined_DayWise_' + (SELECTED_MONTH || 'All'))" class="bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-2 rounded-lg text-sm font-semibold shadow-sm">
+              Combined Day-wise Excel (7 Cols)
+            </button>
+          </div>
+        </div>
         <div id="monthlyReport"></div>`;
       calcMonthly();
     }
@@ -1981,7 +2114,7 @@
         </div>`;
     }
 
-    // 5. THARLIYA ACCOUNT (FIXED Income/Expense Split & Date Parsing)
+    // 5. THARLIYA ACCOUNT
     function renderTharliyaPage(box) {
       const sortByDate = (a, b) => String(getEntryDate(a)).localeCompare(String(getEntryDate(b)));
       const incRows = (DB.tharliya || []).filter(r => !isTharliyaExpense(r)).sort(sortByDate);
@@ -2265,7 +2398,7 @@
         ${vis.qr_tharliya ? renderQRBlock('tharliya', 'സഹായങ്ങൾ അയക്കുക (QR Code)') : ''}`;
     }
 
-    // 7 & 8. COLLECTION 1 & 2 (FIXED Amount Saving & Reading)
+    // 7 & 8. COLLECTION 1 & 2
     function renderCollectionPage(box, num) {
       const key = num === 1 ? "collection1" : "collection2";
       const title = num === 1 ? "കളക്ഷൻ 1" : "കളക്ഷൻ 2";
