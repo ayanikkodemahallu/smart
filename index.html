@@ -1487,13 +1487,40 @@
       if (res.success) { await loadAllData(); filterVariTable(); }
     }
 
-    function getHeadWiseSummary(rows) {
+    // Google Sheet-ലെ Heads ക്രമം അനുസരിച്ച് Keys സോർട്ട് ചെയ്യാൻ
+    function getSortedHeadKeys(groups, type) {
+      const sheetOrder = (DB.heads || [])
+        .filter(h => String(h.Type || "").trim().toLowerCase() === String(type || "").trim().toLowerCase())
+        .map(h => String(h.HeadName || "").trim())
+        .filter(Boolean);
+
+      return Object.keys(groups).sort((a, b) => {
+        const getOrderIdx = (key) => {
+          const exactIdx = sheetOrder.findIndex(h => h.toLowerCase() === key.toLowerCase());
+          if (exactIdx !== -1) return exactIdx;
+          if (key.toLowerCase().startsWith("treasurer")) {
+            const trIdx = sheetOrder.findIndex(h => h.toLowerCase() === "treasurer");
+            if (trIdx !== -1) return trIdx;
+          }
+          return 9999;
+        };
+
+        const ia = getOrderIdx(a);
+        const ib = getOrderIdx(b);
+
+        if (ia !== ib) return ia - ib;
+        return a.localeCompare(b);
+      });
+    }
+
+    function getHeadWiseSummary(rows, type) {
       const map = {};
       rows.forEach(r => {
         const h = formatHeadDisplay(r);
         map[h] = (map[h] || 0) + getEntryAmount(r);
       });
-      return Object.entries(map).map(([Head, Total]) => ({ Head, Total }));
+      const sortedKeys = getSortedHeadKeys(map, type);
+      return sortedKeys.map(Head => ({ Head, Total: map[Head] }));
     }
 
     function getHeadWiseGrouped(rows) {
@@ -1530,7 +1557,7 @@
       const sheetRows = [["Date", refLabel, "Name", "Description", "Head", "Amount"]];
       let grandTotal = 0;
 
-      Object.keys(groups).sort().forEach(head => {
+      getSortedHeadKeys(groups, type).forEach(head => {
         let subTotal = 0;
         groups[head].forEach(r => {
           const amt = getEntryAmount(r);
@@ -1577,7 +1604,7 @@
       let grandTotal = 0;
       let html = "";
 
-      Object.keys(groups).sort().forEach(head => {
+      getSortedHeadKeys(groups, type).forEach(head => {
         const items = groups[head];
         let subTotal = 0;
         html += `<h4 class="head-title">${head}</h4>`;
@@ -1727,7 +1754,7 @@
       const filtered = getFilteredSorted("Income");
       const totalAmt = filtered.reduce((s, r) => s + getEntryAmount(r), 0);
       const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + getEntryAmount(r), 0);
-      const headSummary = getHeadWiseSummary(filtered);
+      const headSummary = getHeadWiseSummary(filtered, "Income");
 
       box.innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
@@ -1908,7 +1935,7 @@
       const filtered = getFilteredSorted("Expense");
       const totalAmt = filtered.reduce((s, r) => s + getEntryAmount(r), 0);
       const totalExclTreasurer = filtered.filter(r => !isTreasurerHead(r)).reduce((s, r) => s + getEntryAmount(r), 0);
-      const headSummary = getHeadWiseSummary(filtered);
+      const headSummary = getHeadWiseSummary(filtered, "Expense");
 
       box.innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
